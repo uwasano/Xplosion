@@ -1803,7 +1803,7 @@ function followPaceHtml_() {
 
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
 const $ = (id) => document.getElementById(id);
-const APP_VERSION = "483";
+const APP_VERSION = "484";
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
 /* エラーメッセージ(error_msg)を人間語の「原因＋対処」に翻訳する。
@@ -13563,7 +13563,7 @@ const TALK = {
 };
 BUILDERS.talk = (el) => TALK.build(el);
 
-/* ================= v398 高配当動画（v3.21.1：連続的中の的中の場面を、倍率の低い順に出す（あとの場面ほど派手になる）。動画に出る順番を、読み取り結果に出す。スマホの画像で色が変わっても青い帯（会場・レース）を見つけて読めるようにし（『青い帯が見つからない』の直し）、読めなかった会場・レース・組番は払戻金（倍率）から公式の結果をさがして補う。動画のはじまりに、公式の結果の日付を大きく出す。サービスも新しい版（3.21.1）が要る）／v3.21.0：『連続的中』を追加（的中画像を何枚か選ぶだけで、会場・レース・組番を自動で読み取り、公式の結果で日付と倍率を確かめて、倍率ごとに演出を変えた1本の的中まとめ動画にする。サービスも新しい版（3.21.0）が要る）／v3.20.3：作成サービスの版の確認を 3.20.3 に（画面の作りは変えていない。サービス側：2投稿目はリールだけ（画像なし）。記事は1日1本（3投稿目）で、型（あるある型／普通）を選べる）／v3.20.2：作成サービスの版の確認を 3.20.2 に（画面の作りは変えていない。サービス側：3投稿の作成を速くした（2投稿目のリールを、AI編集長が書いている間に作る））／v3.20.1：作成サービスの版の確認を 3.20.1 に（画面の作りは変えていない。サービス側：2投稿目のレースを、数字で説明がつくレースから選ぶ。リールの声と並びを見直した）／v3.20.0：作成サービスの版の確認を 3.20.0 に（画面の作りは変えていない。AI編集長の文を記者の書き方にし、2投稿目の記事を『あるある型』にしたのは、作成サービス側）／v3.19.0：作成サービスの版の確認を 3.19.0 に（画面の作りは変えていない。『ダブルタップ』のボタン・音・読み上げを3投稿に入れ、読み上げの声の調子を行ごとに変えたのは、作成サービス側）／v3.18.4：作成サービスの版の確認を 3.18.4 に（画面の作りは変えていない。インスタ3投稿の2・3投稿目が『KeyError: 2』で作れなかったのを直したのは、作成サービス側）／v3.18.3：作成サービスの版の確認を 3.18.3 に（画面の作りは変えていない。『最後の的中画面のみ』の動画で、『的中実績』と倍率を大きくしたのは、作成サービス側）／v3.18.2：作成サービスの版の確認を 3.18.2 に（画面の作りは変えていない。『最後の的中画面のみ』の動画で、スマホの全体が見えるように置き直したのは、作成サービス側）／v3.18.1：作成サービスの版の確認を 3.18.1 に（画面の作りは変えていない。『最後の的中画面のみ』の動画で、日付・会場を、インスタの格子で切れない高さへ下げたのは、作成サービス側）／v3.18.0：作成サービスの版の確認を 3.18.0 に。最後の的中画面を作り直した（色は、最初の的中画面＝オープニングと同じ。動きと絵は、作成サービス側）。設定の『オープニングの色』を『オープニングと最後の的中画面の色』に（選んだ色が、最後の的中画面にも入ることを書いた）／v3.17.9：作成サービスの版の確認を 3.17.9 に。設定に「最後の的中画面のみを作る（8秒）」を追加（レースを選んで『動画をつくる』を押すと、最後の的中画面だけの動画を作る。レースの映像・実況は作らない。既定はオフ）／v3.17.8：作成サービスの版の確認を 3.17.8 に。「的中画像のみを作る」（レースを選ばず、スクリーンショット1枚から、透かし入りの画像か6秒の動画）を追加／設定に「コピーガードモード」（的中画像に、ひし形のあみを重ねる。既定はオフ）を追加／v3.17.7：作成サービスの版の確認を 3.17.7 に〔ニュース版のゴールの場面を、1着のゴールに合わせた／的中画面の最後に、フォローをうながす帯（Instagram のマーク）／今までの的中動画の最後もニュース版と同じ『的中実績』と倍率に〕。設定に「フォローをうながす文（1行目・2行目）」の入力欄を追加／v3.17.6：作成サービスの版の確認を 3.17.6 に〔ニュース版の最後の的中画面：ボスの『的中実績』の文字（曜日で色が変わる）＋的中実績カードと同じ立体の倍率＋はげしく動く雷〕。この画面の機能は変更なし／v3.17.5：作成サービスの版の確認を 3.17.5 に〔ニュース版をテレビのニュースの作りへ（下テロップ・流れる文字・1着2着3着の札・6艇の札）／最後の的中画面を8秒に／透かしを2行に〕。設定に「透かしの2行目の文字」の入力欄を追加／v3.17.4：作成サービスの版の確認を 3.17.4 に〔ニュース版の表紙の日付を、プロフィールの格子に入る位置へ。この画面の機能は変更なし〕／v3.17.3：的中画像の透かしの文字の既定を ATLAS MEMBERS CLUB に。作成サービスの版の確認を 3.17.3 に／v3.17.2：的中画像の透かしの文字の入力欄〔既定 ATLAS MEMBERS CLUB〕。ニュース版の札の名前を『レース速報』『結果速報』に。作成サービスの版の確認を 3.17.2 に／v3.17.1：ニュース版の音を、女性の読み上げ（四国めたん）だけに〔曲・実況なし。実況を小さく残す設定つき〕。画面の「VOICEVOX」の表記をやめた。作成サービスの版の確認を 3.17.1 に／v3.17.0：ニュース版〔本物のレース映像＋速報風のテロップ15種類＋女性アナウンサーの読み上げ〕を選べるように。作成サービスの版の確認を 3.17.0 に／v3.7.0：作成サービスの版の確認を 3.7.0 に〔インスタ3投稿を1つだけ作り直す機能のため。この画面の機能は変更なし〕／v3.6.3：作成サービスの版の確認を 3.6.3 に〔1枚目が写真に。画面の機能は変更なし〕／v3.6.1：作成サービスの版の確認を 3.6.1 に〔画面の機能は変更なし〕／v3.6.0：作成サービスの版の確認を 3.6.0 に〔画面の機能は変更なし〕／v3.5.2：作成サービスの版の確認を 3.5.2 に〔画面の機能は変更なし〕／v3.5.1：作成サービスの版の確認を 3.5.1 に〔画面の機能は変更なし〕／v3.5.0：作成サービスの版の確認を 3.5.0 に〔画面の機能は変更なし〕／v3.4.8：作成サービスの版の確認を 3.4.8 に〔画面の機能は変更なし〕／v3.4.7：作成サービスの版の確認を 3.4.7 に〔画面の機能は変更なし〕／v3.4.6：作成サービスの版の確認を 3.4.6 に〔画面の機能は変更なし〕／v3.4.5：作成サービスの版の確認を 3.4.5 に〔画面の機能は変更なし〕／v3.4.4：作成サービスの版の確認を 3.4.4 に〔画面の機能は変更なし〕／v3.4.3：作成サービスの版の確認を 3.4.3 に〔画面の機能は変更なし〕／v3.4.2：作成サービスの版の確認を 3.4.2 に〔画面の機能は変更なし〕／v3.4.1：作成サービスの版の確認を 3.4.1 に〔画面の機能は変更なし〕／v3.0.1：品質管理・フック指南書・3Dは的中実績のみ（サーバー側）／v3.0.0：AI編集長（サーバー側。この画面は版の確認のみ）／v2.9.11：動画だけ作るときも、オープニングの色『おまかせ』は、その日の色（インスタ3投稿と同じ色）に自動でそろう。毎回変えたいときは『ランダム』／v2.9.10：インスタ3投稿の色を9色にし、同じ色を1週間（7日間）に2度使わない（サーバー側の変更）／動画だけ作るときのオープニングの色：選べる色を9→13色に、おまかせの組み合わせを52→126通りに増やした（枠・帯・日付は変えない）／v2.9.9：公式の実況の録音で『位置を自動で見つけられませんでした』となり合成音声に落ちていたのを改善（結果発表の声が録音に入っていなくても、レース中の本物の実況は使う／小さい声の結果発表も探す／録音を最後まで録る／原因を画面に出す）／v2.9.8：4枚目『通が見ている数字の裏側』の文章を、ふつうの言葉に書き直し（『129R中22R』→『129レース中22レース』『およそ6レースに1回』など）／v2.9.7：動画の最初の画面の日付・章ナビを、インスタのプロフィール格子（3:4）で切られない位置へ／v2.9.6：出走表の平均STが「-」（新人など）の選手がいるレースを読み落としていたのを修正／v2.9.5：明日の開催場が開催場一覧から読めないときは、出走表を直接探す／v2.9.4：2投稿目に4枚目『通が見ている数字の裏側』を追加・ダウンロードしたら保管場所のファイルを自動削除〔動画サービスの入れ替えが必要。この画面の機能は変更なし〕／v2.9.2：インスタ2投稿目に『なぜこの結果か』の裏付けを追加〔動画サービスの入れ替えが必要。この画面の機能は変更なし〕／v2.9.1：画面下の章の表示『03 動画』を『03 実績』に変更〔動画サービスの入れ替えが必要。この画面の機能は変更なし〕／v2.9.0：インスタ3投稿の自動作成を追加〔動画サービスの入れ替えが必要。この画面の機能は変更なし〕／v2.8.9：動画にも大きな日付・その日の色〔画面の変更なし〕／v2.8.8：動画サービスの版を画面に表示・古いままなら赤字と入れ替えコマンド／v2.8.6：公式実況の録音で、プレイヤーが映像の部品を作り直しても録れる／表が読み取れなかったときは理由を表示・読み取りの幅を拡大／v2.8.5：実況が本物か合成音声かを、つくる前にいつも表示／オフのまま合成音声になったときは理由を表示／v2.8.4：オープニングの見せ方は、数字のみ揺れVerが既定・いちばん上／v2.8.3：オープニングの色を1色選べる〔背景も数字もその色で統一〕／v2.8.2：オープニングの見せ方を3つから選べる〔斜め飛び込み／数字のみ揺れ／スマホ横揺れ〕／v2.8：的中画像を1枚選ぶだけで、最初の的中実績カード（数字が激しく揺れる）と最後の画面を自動でつくる／v2.2：朝・昼・夕方・ナイターの背景／的中画像は作った直後に消える） =================
+/* ================= v398 高配当動画（v3.21.2：連続的中を速く（公式との照合を同時に進める・長い場面を分けて描く）。つくっている間に『いま ◯％』とバーと経過時間を出し、画面を閉じても依頼の番号を残して、開き直すと続きから表示する。読み取り結果の下に、インスタに貼る文章（『江戸川1R　3連単 4-3-2／1,000円 → 312,700円（312.7倍）』を高い順に。1日分なら先頭に日付）を出し、ボタンでコピーできる。サービスも新しい版（3.21.2）が要る）／v3.21.1：連続的中の的中の場面を、倍率の低い順に出す（あとの場面ほど派手になる）。動画に出る順番を、読み取り結果に出す。スマホの画像で色が変わっても青い帯（会場・レース）を見つけて読めるようにし（『青い帯が見つからない』の直し）、読めなかった会場・レース・組番は払戻金（倍率）から公式の結果をさがして補う。動画のはじまりに、公式の結果の日付を大きく出す。サービスも新しい版（3.21.1）が要る）／v3.21.0：『連続的中』を追加（的中画像を何枚か選ぶだけで、会場・レース・組番を自動で読み取り、公式の結果で日付と倍率を確かめて、倍率ごとに演出を変えた1本の的中まとめ動画にする。サービスも新しい版（3.21.0）が要る）／v3.20.3：作成サービスの版の確認を 3.20.3 に（画面の作りは変えていない。サービス側：2投稿目はリールだけ（画像なし）。記事は1日1本（3投稿目）で、型（あるある型／普通）を選べる）／v3.20.2：作成サービスの版の確認を 3.20.2 に（画面の作りは変えていない。サービス側：3投稿の作成を速くした（2投稿目のリールを、AI編集長が書いている間に作る））／v3.20.1：作成サービスの版の確認を 3.20.1 に（画面の作りは変えていない。サービス側：2投稿目のレースを、数字で説明がつくレースから選ぶ。リールの声と並びを見直した）／v3.20.0：作成サービスの版の確認を 3.20.0 に（画面の作りは変えていない。AI編集長の文を記者の書き方にし、2投稿目の記事を『あるある型』にしたのは、作成サービス側）／v3.19.0：作成サービスの版の確認を 3.19.0 に（画面の作りは変えていない。『ダブルタップ』のボタン・音・読み上げを3投稿に入れ、読み上げの声の調子を行ごとに変えたのは、作成サービス側）／v3.18.4：作成サービスの版の確認を 3.18.4 に（画面の作りは変えていない。インスタ3投稿の2・3投稿目が『KeyError: 2』で作れなかったのを直したのは、作成サービス側）／v3.18.3：作成サービスの版の確認を 3.18.3 に（画面の作りは変えていない。『最後の的中画面のみ』の動画で、『的中実績』と倍率を大きくしたのは、作成サービス側）／v3.18.2：作成サービスの版の確認を 3.18.2 に（画面の作りは変えていない。『最後の的中画面のみ』の動画で、スマホの全体が見えるように置き直したのは、作成サービス側）／v3.18.1：作成サービスの版の確認を 3.18.1 に（画面の作りは変えていない。『最後の的中画面のみ』の動画で、日付・会場を、インスタの格子で切れない高さへ下げたのは、作成サービス側）／v3.18.0：作成サービスの版の確認を 3.18.0 に。最後の的中画面を作り直した（色は、最初の的中画面＝オープニングと同じ。動きと絵は、作成サービス側）。設定の『オープニングの色』を『オープニングと最後の的中画面の色』に（選んだ色が、最後の的中画面にも入ることを書いた）／v3.17.9：作成サービスの版の確認を 3.17.9 に。設定に「最後の的中画面のみを作る（8秒）」を追加（レースを選んで『動画をつくる』を押すと、最後の的中画面だけの動画を作る。レースの映像・実況は作らない。既定はオフ）／v3.17.8：作成サービスの版の確認を 3.17.8 に。「的中画像のみを作る」（レースを選ばず、スクリーンショット1枚から、透かし入りの画像か6秒の動画）を追加／設定に「コピーガードモード」（的中画像に、ひし形のあみを重ねる。既定はオフ）を追加／v3.17.7：作成サービスの版の確認を 3.17.7 に〔ニュース版のゴールの場面を、1着のゴールに合わせた／的中画面の最後に、フォローをうながす帯（Instagram のマーク）／今までの的中動画の最後もニュース版と同じ『的中実績』と倍率に〕。設定に「フォローをうながす文（1行目・2行目）」の入力欄を追加／v3.17.6：作成サービスの版の確認を 3.17.6 に〔ニュース版の最後の的中画面：ボスの『的中実績』の文字（曜日で色が変わる）＋的中実績カードと同じ立体の倍率＋はげしく動く雷〕。この画面の機能は変更なし／v3.17.5：作成サービスの版の確認を 3.17.5 に〔ニュース版をテレビのニュースの作りへ（下テロップ・流れる文字・1着2着3着の札・6艇の札）／最後の的中画面を8秒に／透かしを2行に〕。設定に「透かしの2行目の文字」の入力欄を追加／v3.17.4：作成サービスの版の確認を 3.17.4 に〔ニュース版の表紙の日付を、プロフィールの格子に入る位置へ。この画面の機能は変更なし〕／v3.17.3：的中画像の透かしの文字の既定を ATLAS MEMBERS CLUB に。作成サービスの版の確認を 3.17.3 に／v3.17.2：的中画像の透かしの文字の入力欄〔既定 ATLAS MEMBERS CLUB〕。ニュース版の札の名前を『レース速報』『結果速報』に。作成サービスの版の確認を 3.17.2 に／v3.17.1：ニュース版の音を、女性の読み上げ（四国めたん）だけに〔曲・実況なし。実況を小さく残す設定つき〕。画面の「VOICEVOX」の表記をやめた。作成サービスの版の確認を 3.17.1 に／v3.17.0：ニュース版〔本物のレース映像＋速報風のテロップ15種類＋女性アナウンサーの読み上げ〕を選べるように。作成サービスの版の確認を 3.17.0 に／v3.7.0：作成サービスの版の確認を 3.7.0 に〔インスタ3投稿を1つだけ作り直す機能のため。この画面の機能は変更なし〕／v3.6.3：作成サービスの版の確認を 3.6.3 に〔1枚目が写真に。画面の機能は変更なし〕／v3.6.1：作成サービスの版の確認を 3.6.1 に〔画面の機能は変更なし〕／v3.6.0：作成サービスの版の確認を 3.6.0 に〔画面の機能は変更なし〕／v3.5.2：作成サービスの版の確認を 3.5.2 に〔画面の機能は変更なし〕／v3.5.1：作成サービスの版の確認を 3.5.1 に〔画面の機能は変更なし〕／v3.5.0：作成サービスの版の確認を 3.5.0 に〔画面の機能は変更なし〕／v3.4.8：作成サービスの版の確認を 3.4.8 に〔画面の機能は変更なし〕／v3.4.7：作成サービスの版の確認を 3.4.7 に〔画面の機能は変更なし〕／v3.4.6：作成サービスの版の確認を 3.4.6 に〔画面の機能は変更なし〕／v3.4.5：作成サービスの版の確認を 3.4.5 に〔画面の機能は変更なし〕／v3.4.4：作成サービスの版の確認を 3.4.4 に〔画面の機能は変更なし〕／v3.4.3：作成サービスの版の確認を 3.4.3 に〔画面の機能は変更なし〕／v3.4.2：作成サービスの版の確認を 3.4.2 に〔画面の機能は変更なし〕／v3.4.1：作成サービスの版の確認を 3.4.1 に〔画面の機能は変更なし〕／v3.0.1：品質管理・フック指南書・3Dは的中実績のみ（サーバー側）／v3.0.0：AI編集長（サーバー側。この画面は版の確認のみ）／v2.9.11：動画だけ作るときも、オープニングの色『おまかせ』は、その日の色（インスタ3投稿と同じ色）に自動でそろう。毎回変えたいときは『ランダム』／v2.9.10：インスタ3投稿の色を9色にし、同じ色を1週間（7日間）に2度使わない（サーバー側の変更）／動画だけ作るときのオープニングの色：選べる色を9→13色に、おまかせの組み合わせを52→126通りに増やした（枠・帯・日付は変えない）／v2.9.9：公式の実況の録音で『位置を自動で見つけられませんでした』となり合成音声に落ちていたのを改善（結果発表の声が録音に入っていなくても、レース中の本物の実況は使う／小さい声の結果発表も探す／録音を最後まで録る／原因を画面に出す）／v2.9.8：4枚目『通が見ている数字の裏側』の文章を、ふつうの言葉に書き直し（『129R中22R』→『129レース中22レース』『およそ6レースに1回』など）／v2.9.7：動画の最初の画面の日付・章ナビを、インスタのプロフィール格子（3:4）で切られない位置へ／v2.9.6：出走表の平均STが「-」（新人など）の選手がいるレースを読み落としていたのを修正／v2.9.5：明日の開催場が開催場一覧から読めないときは、出走表を直接探す／v2.9.4：2投稿目に4枚目『通が見ている数字の裏側』を追加・ダウンロードしたら保管場所のファイルを自動削除〔動画サービスの入れ替えが必要。この画面の機能は変更なし〕／v2.9.2：インスタ2投稿目に『なぜこの結果か』の裏付けを追加〔動画サービスの入れ替えが必要。この画面の機能は変更なし〕／v2.9.1：画面下の章の表示『03 動画』を『03 実績』に変更〔動画サービスの入れ替えが必要。この画面の機能は変更なし〕／v2.9.0：インスタ3投稿の自動作成を追加〔動画サービスの入れ替えが必要。この画面の機能は変更なし〕／v2.8.9：動画にも大きな日付・その日の色〔画面の変更なし〕／v2.8.8：動画サービスの版を画面に表示・古いままなら赤字と入れ替えコマンド／v2.8.6：公式実況の録音で、プレイヤーが映像の部品を作り直しても録れる／表が読み取れなかったときは理由を表示・読み取りの幅を拡大／v2.8.5：実況が本物か合成音声かを、つくる前にいつも表示／オフのまま合成音声になったときは理由を表示／v2.8.4：オープニングの見せ方は、数字のみ揺れVerが既定・いちばん上／v2.8.3：オープニングの色を1色選べる〔背景も数字もその色で統一〕／v2.8.2：オープニングの見せ方を3つから選べる〔斜め飛び込み／数字のみ揺れ／スマホ横揺れ〕／v2.8：的中画像を1枚選ぶだけで、最初の的中実績カード（数字が激しく揺れる）と最後の画面を自動でつくる／v2.2：朝・昼・夕方・ナイターの背景／的中画像は作った直後に消える） =================
    BOAT RACEのレースを選んで、そのレースだけ動画（縦型30秒）をつくる。押さなければ何もつくらない。
    選び方は2つ：『レースを選ぶ』（日付→競艇場→レース番号。結果の出たレースならどれでも）／『高配当TOP10』。
    スマホだけで完結する（写真の取得も動画づくりも、すべてサーバー側）。保存は共有メニュー（iPhone/Android）か、ダウンロード（パソコン）。
@@ -13583,7 +13583,7 @@ BUILDERS.talk = (el) => TALK.build(el);
   if (typeof BUILDERS === "undefined" || typeof TABS === "undefined" || typeof NAV_GROUPS === "undefined"
     || typeof head !== "function" || typeof inp !== "function" || typeof toast !== "function" || typeof esc !== "function") return;
   const RACEVID = (() => {
-    const K_ON = "xpl_rv_on", K_CFG = "xpl_rv_cfg", K_INTRO = "xpl_rv_intro", K_END = "xpl_rv_end", K_CM = "xpl_rv_cm", K_MODE = "xpl_rv_mode", K_JOB = "xpl_rv_job", K_RR = "xpl_rv_rr", K_HIT = "xpl_rv_hit", K_HITTBL = "xpl_rv_hittbl", K_HITSTY = "xpl_rv_hitstyle", K_HITCOL = "xpl_rv_hitcolor", K_NEWS = "xpl_rv_news", K_NEWSSTY = "xpl_rv_newssty", K_NEWSVO = "xpl_rv_newsvo", K_NEWSRA = "xpl_rv_newsra", K_HITMARK = "xpl_rv_hitmark";
+    const K_ON = "xpl_rv_on", K_CFG = "xpl_rv_cfg", K_INTRO = "xpl_rv_intro", K_END = "xpl_rv_end", K_CM = "xpl_rv_cm", K_MODE = "xpl_rv_mode", K_STJOB = "xpl_rv_stjob", K_JOB = "xpl_rv_job", K_RR = "xpl_rv_rr", K_HIT = "xpl_rv_hit", K_HITTBL = "xpl_rv_hittbl", K_HITSTY = "xpl_rv_hitstyle", K_HITCOL = "xpl_rv_hitcolor", K_NEWS = "xpl_rv_news", K_NEWSSTY = "xpl_rv_newssty", K_NEWSVO = "xpl_rv_newsvo", K_NEWSRA = "xpl_rv_newsra", K_HITMARK = "xpl_rv_hitmark";
     const HITMARK_DEF = "ATLAS MEMBERS CLUB";                                  // 的中画像に入れる、ホログラム風の透かしの文字（v3.17.2。設定で変えられる）
     const hitMark = () => { const v = (ls.get(K_HITMARK) || "").replace(/\s+/g, " ").trim().slice(0, 40); return v || HITMARK_DEF; };
     const K_HITMARK2 = "xpl_rv_hitmark2", HITMARK2_DEF = "活動レポート｜複製・転用厳禁";      // 透かしの2行目（v3.17.5。1行目のすぐ下に小さめの字で入る。設定で変えられる）
@@ -13648,7 +13648,7 @@ BUILDERS.talk = (el) => TALK.build(el);
     const daysAgoJst = (n) => new Date(Date.now() + 9 * 3600e3 - n * 86400e3).toISOString().slice(0, 10);
     const today = () => daysAgoJst(0), yesterday = () => daysAgoJst(1);
     /* 動画サービス（導入キット）の版。画面だけ新しくなって、サービスが古いままだと、直した機能が反映されない。画面から見分けられるようにする（v2.8.8） */
-    const SERVER_NEED = "3.21.1";
+    const SERVER_NEED = "3.21.2";
     const verNum = (v) => { const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(String(v || "")); return m ? [+m[1], +m[2], +m[3]] : null; };
     const verLt = (a, b) => { const x = verNum(a), y = verNum(b); if (!x || !y) return true; for (let i = 0; i < 3; i++) { if (x[i] !== y[i]) return x[i] < y[i]; } return false; };
     const UPDATE_CMD = "mkdir -p ~/racekit && unzip -o ~/Xplosion_*v" + SERVER_NEED + ".zip -d ~/racekit && CPU=4 bash ~/racekit/race-video/deploy.sh";
@@ -14488,6 +14488,9 @@ BUILDERS.talk = (el) => TALK.build(el);
       const stStop = mkBtn("中止"); stStop.style.cssText += ";flex:0 0 auto;min-width:80px;display:none";
       stBtns.appendChild(stGo); stBtns.appendChild(stStop);
       const stMsg = document.createElement("div"); stMsg.style.cssText = "margin-top:8px;font-size:13px;line-height:1.7"; stSec.appendChild(stMsg);
+      const stBar = document.createElement("div"); stBar.style.cssText = "display:none;margin-top:6px;height:10px;border-radius:6px;background:var(--border-strong);overflow:hidden";
+      const stFill = document.createElement("div"); stFill.style.cssText = "height:100%;width:0%;background:var(--accent);transition:width .6s ease"; stBar.appendChild(stFill); stSec.appendChild(stBar);
+      const stSub = document.createElement("div"); stSub.style.cssText = "margin-top:6px;font-size:12px;color:var(--muted);line-height:1.6;display:none"; stSec.appendChild(stSub);
       const stRows = document.createElement("div"); stSec.appendChild(stRows);
       const stOut = document.createElement("div"); stOut.style.cssText = "margin-top:10px"; stSec.appendChild(stOut);
       let stFiles = [], stDay = 0, stBusy = false, stAc = null;
@@ -14509,6 +14512,19 @@ BUILDERS.talk = (el) => TALK.build(el);
           if (mb > 36) { stPick.textContent += "（合計が大きすぎます。枚数を減らしてください）"; stFiles = []; toast("画像の合計が大きすぎます。枚数を減らしてください", "err"); }
         } catch (e) { stFiles = []; stPick.textContent = "画像：未選択"; toast(String((e && e.message) || e), "err"); }
       };
+      /* インスタの文章：日付／会場・レース・買い目／「1,000円 → 312,700円（312.7倍）」。倍率の高い順（動画の最後の一覧と同じ）。動画に入れるものだけ */
+      const stCaption = (rows) => {
+        const u = (rows || []).filter((r) => r.used && r.x != null).sort((a, b) => b.x - a.x);
+        if (!u.length) return "";
+        const yen = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ",") + "円";
+        const xs = (x) => Number(x).toFixed(1).replace(/\.0$/, "") + "倍";
+        const days = Array.from(new Set(u.map((r) => r.dlabel || "")));
+        const blocks = u.map((r) => {
+          const head = (days.length > 1 && r.dlabel ? r.dlabel + "　" : "") + (r.venue || "") + (r.race ? r.race + "R" : "") + (r.combo ? "　" + (r.bet || "") + " " + r.combo : "");
+          return head + "\n" + (r.buy && r.pay ? yen(r.buy) + " → " + yen(r.pay) + "（" + xs(r.x) + "）" : "（" + xs(r.x) + "）");
+        });
+        return (days.length === 1 && days[0] ? days[0] + "\n\n" : "") + blocks.join("\n\n");
+      };
       const stShowRows = (rows) => {
         stRows.textContent = "";
         if (!rows || !rows.length) return;
@@ -14522,6 +14538,21 @@ BUILDERS.talk = (el) => TALK.build(el);
           s.textContent = (r.used ? "動画に入れる" + (r.order ? "（" + r.order + "番目）" : "") + "：" : "動画に入れない：") + (ST_LAB[r.status] || r.status) + (r.why ? "（" + r.why + "）" : "");
           d.appendChild(t); d.appendChild(s); wrap.appendChild(d);
         });
+        const cap = stCaption(rows);
+        if (cap) {                                                                  // インスタに貼る文章（いくらがいくらになったか）。そのままコピーできる
+          const ct = document.createElement("div"); ct.style.cssText = "font-size:13px;font-weight:700;margin-top:6px"; ct.textContent = "インスタに貼る文章（そのままコピーできます）"; wrap.appendChild(ct);
+          const ta = document.createElement("textarea"); ta.readOnly = true; ta.value = cap; ta.rows = Math.min(16, cap.split("\n").length + 1);
+          ta.style.cssText = "width:100%;box-sizing:border-box;border:1px solid var(--border-strong);border-radius:10px;padding:8px 10px;font-size:14px;line-height:1.7;background:transparent;color:inherit;font-family:inherit;resize:vertical";
+          ta.onfocus = () => { try { ta.select(); } catch (e) { /* 選べなくてもよい */ } };
+          wrap.appendChild(ta);
+          const cb = mkBtn("文章をコピー", "cyan"); cb.style.cssText += ";width:100%";
+          cb.onclick = async () => {
+            try { await navigator.clipboard.writeText(cap); toast("文章をコピーしました"); return; } catch (e) { /* 下の方法を試す */ }
+            try { ta.focus(); ta.select(); if (document.execCommand("copy")) { toast("文章をコピーしました"); return; } } catch (e) { /* 下へ */ }
+            toast("コピーできませんでした。上の文章を長押しして選んでください", "err");
+          };
+          wrap.appendChild(cb);
+        }
         stRows.appendChild(wrap);
       };
       const stShowOut = () => {
@@ -14541,46 +14572,91 @@ BUILDERS.talk = (el) => TALK.build(el);
         switch (v.phase) {
           case "read": return "画像を読み取っています…" + (f != null && n ? Math.min(n, Math.floor(f * n) + 1) + "/" + n + "枚目" : "");
           case "match": return "公式の結果と照合しています…（日付と倍率を決めています）";
-          case "render": return "動画をつくっています…" + (f != null ? Math.round(f * 100) + "％" : "");
+          case "render": return "動画をつくっています…";
           case "mux": return "音をつけて仕上げています…";
           default: return "準備しています…";
         }
       };
+      const stLock = (on) => { stBusy = on; stGo.disabled = stFile.disabled = stUnv.disabled = stDayT.disabled = stDayY.disabled = on; stStop.style.display = on ? "" : "none"; };
+      const stClock = (ms) => { const t = Math.max(0, Math.round(ms / 1000)); return t >= 60 ? Math.floor(t / 60) + "分" + String(t % 60).padStart(2, "0") + "秒" : t + "秒"; };
+      const stBarSet = (pct) => { stBar.style.display = ""; stFill.style.width = Math.max(2, Math.min(100, pct)) + "%"; };
+      /* つくっている間の表示（いま何％か・経過時間）。画面を閉じても、サービスはつくり続ける。開き直すと、ここから続きを表示する */
+      async function stFollow(c, id, t0, n) {
+        const ac = new AbortController(); stAc = ac;
+        let last = null, pct = 0, net = "";
+        const o = { sig: ac.signal, deadline: t0 + JOB_LIMIT_MS, onRetry: (k) => { net = "通信が途切れました。つなぎ直しています（" + k + "回目）。そのままお待ちください。"; paint(); }, onOk: () => { if (net) { net = ""; paint(); } } };
+        const paint = () => {
+          if (!last) { stMsg.textContent = "つくり始めています…　経過 " + stClock(Date.now() - t0); return; }
+          if (last.pct != null) pct = Math.max(pct, last.pct);
+          stMsg.textContent = (net || ("いま " + pct + "％　" + stPhase(last, n))) + "　経過 " + stClock(Date.now() - t0);
+          stBarSet(pct);
+        };
+        stSub.style.display = ""; stSub.textContent = "画面を閉じても、サービスがつくり続けます。開き直すと、続きから表示されます（できたあと約1時間は受け取れます）。";
+        stMsg.className = ""; stMsg.style.color = "var(--muted)"; stBarSet(2); paint();
+        const timer = setInterval(() => { if (!stMsg.isConnected) ac.abort(); else paint(); }, 1000);   // メニューを切り替えるとこの画面は作り直される。古い画面の追いかけは止める（記録は残すので、新しい画面が続きから出す）
+        let shown = 0;
+        try {
+          const done = await waitJob(c, id, o, (v) => {
+            last = v; paint();
+            if (v.rows && v.rows.length !== shown) { shown = v.rows.length; stShowRows(v.rows); }
+          });
+          if (done.state === "lost") { ls.del(K_STJOB); throw new Error("サービスが入れ替わったか、時間がたったため、つくりかけの記録が見つかりません。もう一度お試しください"); }
+          if (done.rows) stShowRows(done.rows);
+          if (done.state === "error") { ls.del(K_STJOB); throw new Error(done.message || "動画をつくれませんでした"); }
+          stBarSet(100);
+          stMsg.textContent = "できあがった動画を受け取っています…";
+          const blob = await fetchVideo(c, id, done.size, o, (p) => { stMsg.textContent = "できあがった動画を受け取っています…" + Math.round(p * 100) + "％"; });
+          if (stLast && stLast.url) { try { URL.revokeObjectURL(stLast.url); } catch (e) {} }
+          stLast = { blob, name: done.name || "連続的中.mp4", url: URL.createObjectURL(blob), rows: done.rows || null, info: done.info || null };
+          ls.del(K_STJOB);
+          stShowOut();
+          stMsg.style.color = ""; stMsg.className = "okmsg"; stMsg.textContent = "できました（" + stClock(Date.now() - t0) + "）。下のボタンで保存できます。";
+          stSub.style.display = "none";
+          toast("連続的中の動画ができました");
+        } catch (e) {
+          if (!stMsg.isConnected) return;                                                       // 画面が作り直されていたら、何も触らない（新しい画面が続きから出す）
+          if (e && e.name === "AbortError" && stAbortedByUser) { stAbortedByUser = false; stMsg.style.color = ""; stMsg.className = "err"; stMsg.textContent = "表示を止めました（サービス側では、そのままつくり続けます。開き直すと続きが出ます）"; }
+          else { stMsg.style.color = ""; stMsg.className = "err"; stMsg.textContent = String((e && e.message) || e); ls.del(K_STJOB); toast("連続的中の動画をつくれませんでした", "err"); }
+          stBar.style.display = "none"; stSub.style.display = "none";
+        } finally { clearInterval(timer); if (stMsg.isConnected) { stAc = null; stLock(false); } }
+      }
+      let stAbortedByUser = false;
       const stMake = async () => {
         if (stBusy) return;
         const c = needCfg(); if (!c) { toast("先に、『動画サービスの設定』を保存してください", "err"); openCfg(); return; }
         if (!stFiles.length) { toast("的中画像を選んでください", "err"); return; }
-        stBusy = true; stGo.disabled = stFile.disabled = stUnv.disabled = stDayT.disabled = stDayY.disabled = true; stStop.style.display = "";
+        stLock(true);
         const ac = new AbortController(); stAc = ac;
-        const o = { sig: ac.signal, deadline: Date.now() + JOB_LIMIT_MS };
-        stMsg.className = ""; stMsg.style.color = "var(--muted)"; stMsg.textContent = "画像を送っています…（" + stFiles.length + "枚）"; stRows.textContent = "";
+        const o = { sig: ac.signal, deadline: Date.now() + 5 * 60e3 };
+        stMsg.className = ""; stMsg.style.color = "var(--muted)"; stMsg.textContent = "画像を送っています…（" + stFiles.length + "枚）"; stRows.textContent = ""; stBar.style.display = "none"; stSub.style.display = "none";
         wake.on();
+        let id = null, t0 = Date.now();
         try {
-          const j = await startStreak(c, { images: stFiles.slice(), date: daysAgoJst(stDay), allow_unverified: !!stUnv.checked }, Object.assign({}, o, { deadline: Date.now() + 5 * 60e3 }));
-          let shown = 0;
-          const done = await waitJob(c, j.job, o, (v) => {
-            stMsg.textContent = stPhase(v, stFiles.length);
-            if (v.rows && v.rows.length !== shown) { shown = v.rows.length; stShowRows(v.rows); }
-          });
-          if (done.state === "lost") throw new Error("サービスが入れ替わったため、つくりかけの記録が見つかりません。もう一度お試しください");
-          if (done.rows) stShowRows(done.rows);
-          if (done.state === "error") throw new Error(done.message || "動画をつくれませんでした");
-          stMsg.textContent = "できあがった動画を受け取っています…";
-          const blob = await fetchVideo(c, j.job, done.size, o, (p) => { stMsg.textContent = "できあがった動画を受け取っています…" + Math.round(p * 100) + "％"; });
-          if (stLast && stLast.url) { try { URL.revokeObjectURL(stLast.url); } catch (e) {} }
-          stLast = { blob, name: done.name || "連続的中.mp4", url: URL.createObjectURL(blob), rows: done.rows || null, info: done.info || null };
-          stShowOut();
-          stMsg.style.color = ""; stMsg.className = "okmsg"; stMsg.textContent = "できました。下のボタンで保存できます。";
-          toast("連続的中の動画ができました");
+          const j = await startStreak(c, { images: stFiles.slice(), date: daysAgoJst(stDay), allow_unverified: !!stUnv.checked }, o);
+          id = j.job;
+          ls.set(K_STJOB, JSON.stringify({ id, url: c.url, t0, n: stFiles.length }));        // 画面を閉じても、開き直したときに続きから出せるよう、番号を残す
         } catch (e) {
+          wake.off(); stLock(false); stAc = null;
           stMsg.style.color = ""; stMsg.className = "err";
-          stMsg.textContent = e && e.name === "AbortError" ? "中止しました（サービス側では、そのままつくり続けることがあります）" : String((e && e.message) || e);
+          stMsg.textContent = e && e.name === "AbortError" ? "中止しました" : String((e && e.message) || e);
           toast("連続的中の動画をつくれませんでした", "err");
-        } finally { wake.off(); stBusy = false; stAc = null; stGo.disabled = stFile.disabled = stUnv.disabled = stDayT.disabled = stDayY.disabled = false; stStop.style.display = "none"; }
+          return;
+        }
+        try { await stFollow(c, id, t0, stFiles.length); } finally { wake.off(); }
+      };
+      /* 画面を開き直したとき：前回の依頼がまだ続いている（またはできている）なら、続きから表示する */
+      const stResume = () => {
+        const c = needCfg(), raw = ls.get(K_STJOB);
+        if (!raw || !c || stBusy) return;
+        let r0 = null; try { r0 = JSON.parse(raw); } catch (e) {}
+        if (!r0 || !r0.id || r0.url !== c.url || !(Date.now() - r0.t0 < JOB_LIMIT_MS)) { ls.del(K_STJOB); return; }
+        if (stSec.det) stSec.det.open = true; stLock(true); wake.on();
+        stFollow(c, r0.id, r0.t0, r0.n || 0).then(() => wake.off(), () => wake.off());
       };
       stGo.onclick = stMake;
-      stStop.onclick = () => { if (stAc) stAc.abort(); };
+      stStop.onclick = () => { if (stAc) { stAbortedByUser = true; stAc.abort(); } };
       if (stLast) { stShowRows(stLast.rows); stShowOut(); }
+      stResume();
 
       /* ---- 的中画像のみ（v3.17.8）：レースもニュースも選ばず、的中明細のスクリーンショット1枚から、透かし入りの的中画像（画像か動画）だけを作る ---- */
       const hiSec = section("的中画像のみを作る（レースを選びません）", false);
