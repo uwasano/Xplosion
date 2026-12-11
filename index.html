@@ -1803,7 +1803,7 @@ function followPaceHtml_() {
 
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
 const $ = (id) => document.getElementById(id);
-const APP_VERSION = "489";
+const APP_VERSION = "490";
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
 /* エラーメッセージ(error_msg)を人間語の「原因＋対処」に翻訳する。
@@ -15911,6 +15911,632 @@ BUILDERS.talk = (el) => TALK.build(el);
   }
   } catch (e) {
     try { console.warn("インスタ3投稿タブを読み込めませんでした（他の機能には影響しません）", e); } catch (_) {}
+  }
+})();
+/* ================= v490 コストと停止（強制停止ボタン／twitterapi.io のオフスイッチ／自動実行の一覧／費用の円グラフ。追加SQL cost_stop_v1。画面のみ・サービスの変更なし。メニューは「設定」の中。?coststop=0 でメニューから隠せる） ================= */
+(function () {
+  try {
+  /* 必要な部品が無い版のXplosionでも、他の機能に影響しないよう、何もせずに終わる */
+  if (typeof BUILDERS === "undefined" || typeof TABS === "undefined" || typeof NAV_GROUPS === "undefined"
+    || typeof head !== "function" || typeof toast !== "function" || typeof esc !== "function") return;
+  const CST = (() => {
+    const K_ON = "xpl_cs_on";
+    const ls = {
+      get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+      set(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } },
+      del(k) { try { localStorage.removeItem(k); } catch (e) {} },
+    };
+    try {
+      const m = /[?&]coststop=([01])(?:&|#|$)/.exec(location.search);
+      if (m) { if (m[1] === "1") ls.del(K_ON); else ls.set(K_ON, "0"); }
+    } catch (e) {}
+    const enabled = () => ls.get(K_ON) !== "0";
+
+    const YEN = 150;                                               // 既存の画面（ホームの円グラフ）と同じ：$1 = 150円
+    const sbUrl = () => { try { return typeof SUPABASE_URL !== "undefined" ? String(SUPABASE_URL).replace(/\/+$/, "") : ""; } catch (e) { return ""; } };
+    const sbKey = () => { try { return typeof SUPABASE_ANON !== "undefined" ? String(SUPABASE_ANON) : ""; } catch (e) { return ""; } };
+    async function rest(path, opt) {
+      if (!sbUrl() || !sbKey()) throw Object.assign(new Error("Supabase の接続情報が見つかりません"), { code: "nocfg" });
+      const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 20000);
+      try {
+        const r = await fetch(sbUrl() + "/rest/v1/" + path, Object.assign({ headers: { apikey: sbKey(), Authorization: "Bearer " + sbKey(), "Content-Type": "application/json" }, signal: ac.signal }, opt || {}));
+        const t = await r.text(); let j = null; try { j = t ? JSON.parse(t) : null; } catch (e) {}
+        if (!r.ok) {
+          const miss = r.status === 404 || (j && (j.code === "PGRST205" || j.code === "42P01" || j.code === "PGRST202"));
+          throw Object.assign(new Error((j && (j.message || j.hint)) || ("http " + r.status)), { code: miss ? "missing" : "http", status: r.status });
+        }
+        return j;
+      } finally { clearTimeout(tm); }
+    }
+    const rpc = (name, args) => rest("rpc/" + name, { method: "POST", body: JSON.stringify(args || {}) });
+
+    /* ---------- 日付（日本時間） ---------- */
+    const jstDay = (off) => new Date(Date.now() + 9 * 3600e3 - (off || 0) * 86400e3).toISOString().slice(0, 10);
+    const addDay = (d, n) => new Date(Date.parse(d + "T00:00:00Z") + n * 86400e3).toISOString().slice(0, 10);
+    const daysInMonth = (ym) => new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).getUTCDate();
+    const prevYm = (ym) => { const y = +ym.slice(0, 4), m = +ym.slice(5, 7); return m === 1 ? (y - 1) + "-12" : y + "-" + String(m - 1).padStart(2, "0"); };
+    const jstStamp = (iso) => {
+      if (!iso) return "";
+      const t = new Date(Date.parse(iso) + 9 * 3600e3); if (isNaN(t.getTime())) return "";
+      return (t.getUTCMonth() + 1) + "/" + t.getUTCDate() + " " + String(t.getUTCHours()).padStart(2, "0") + ":" + String(t.getUTCMinutes()).padStart(2, "0");
+    };
+    function periods() {
+      const today = jstDay(0), ym = today.slice(0, 7), last = prevYm(ym);
+      return [
+        { id: "today", label: "今日", from: today, to: today, days: 1, kind: "day" },
+        { id: "d7", label: "直近7日", from: jstDay(6), to: today, days: 7, kind: "day" },
+        { id: "month", label: "今月", from: ym + "-01", to: today, days: +today.slice(8, 10), kind: "month", ym },
+        { id: "last", label: "先月", from: last + "-01", to: last + "-" + String(daysInMonth(last)).padStart(2, "0"), days: daysInMonth(last), kind: "month", ym: last },
+      ];
+    }
+    const yenFmt = (n) => { n = Number(n) || 0; return "¥" + (n < 10 && n > 0 ? n.toFixed(1) : Math.round(n).toLocaleString("ja-JP")); };
+
+    /* ---------- 分類 ---------- */
+    /* モデル名 → サービス名（ホームの円グラフと同じ分け方） */
+    const kindOf = (model) => {
+      const m = String(model || "");
+      if (/gpt-5|luna/i.test(m)) return "Luna";
+      if (/haiku/i.test(m)) return "Haiku";
+      if (/sonnet|opus/i.test(m)) return "Sonnet";
+      if (/gemini/i.test(m)) return "Gemini";
+      if (/cloud[-_ ]?run/i.test(m)) return "Cloud Run";
+      if (/eleven/i.test(m)) return "ElevenLabs";
+      if (/google-tts|texttospeech/i.test(m)) return "Google TTS";
+      if (/^aivis/i.test(m)) return "Aivis";
+      if (/google-stt/i.test(m)) return "音声認識";
+      return "その他";
+    };
+    /* 機能タグ → どのSNSの機能か（タグの名前からの推定。まちがっていても金額の合計は変わらない） */
+    const snsOf = (tag) => {
+      const t = String(tag || "");
+      if (/(^|[^a-z])ig([^a-z]|$)|insta|インスタ|リール|reel|journal|ジャーナル|カルーセル/i.test(t)) return "Instagram";
+      if (/動画|video|race|レース|高配当|的中|hit|ナレ|tts|voice|音声/i.test(t)) return "高配当動画";
+      if (/ツイート|tweet|radar|レーダー|hunter|競合|competitor|buzz|バズ|リプ|reply|引用|quote|フォロ|follow|予想|予約|autopost|daily|post|投稿|週報|report|^x[_ -]/i.test(t)) return "X";
+      return "共通・その他";
+    };
+    const manualSns = (label) => (/twitter|twitterapi|x\s*api/i.test(label) ? "X" : "基盤・外部サービス");
+    const PALETTE = ["#FF2E7E", "#00E5FF", "#B44DFF", "#FFD34D", "#3DFFA8", "#FF7B7B", "#4285F4", "#F97316", "#84CC16", "#EC4899"];
+    const REST_COLOR = "#6F7C99";
+    const SNS_COLOR = { "X": "#00E5FF", "Instagram": "#FF2E7E", "高配当動画": "#FFD34D", "共通・その他": "#6F7C99", "基盤・外部サービス": "#B44DFF" };
+    const KIND_COLOR = { "Luna": "#14b8a6", "Haiku": "#00e5ff", "Sonnet": "#a855f7", "Gemini": "#4285f4", "Cloud Run": "#34a853", "ElevenLabs": "#fbbf24", "Google TTS": "#f97316", "Aivis": "#ec4899", "音声認識": "#22c55e", "その他": "#94a3b8" };
+
+    /* cron（UTC）→ 読みやすい日本語（日本時間） */
+    function schedLabel(s) {
+      s = String(s || "").trim();
+      let m;
+      if (s === "* * * * *") return "毎分";
+      if ((m = /^\*\/(\d+) \* \* \* \*$/.exec(s))) return m[1] + "分ごと";
+      if ((m = /^(\d+) \* \* \* \*$/.exec(s))) return "毎時 " + m[1] + "分";
+      if ((m = /^(\d+) \*\/(\d+) \* \* \*$/.exec(s))) return m[2] + "時間ごと";
+      if ((m = /^(\d+) (\d+) \* \* \*$/.exec(s))) { const h = (+m[2] + 9) % 24; return "毎日 " + String(h).padStart(2, "0") + ":" + String(+m[1]).padStart(2, "0"); }
+      return s;
+    }
+    /* cron（分 時 日 月 曜）から、1日に何回動くかを数える。数えられない書き方は null */
+    function runsPerDay(s) {
+      const f = String(s || "").trim().split(/\s+/);
+      if (f.length !== 5 || f[2] !== "*" || f[3] !== "*" || f[4] !== "*") return null;
+      const cnt = (x, max) => {
+        let n = 0;
+        for (const part of x.split(",")) {
+          let m;
+          if (part === "*") n += max;
+          else if ((m = /^\*\/(\d+)$/.exec(part)) && +m[1] > 0) n += Math.ceil(max / +m[1]);
+          else if ((m = /^(\d+)-(\d+)$/.exec(part)) && +m[2] >= +m[1]) n += (+m[2]) - (+m[1]) + 1;
+          else if (/^\d+$/.test(part)) n += 1;
+          else return null;
+        }
+        return n;
+      };
+      const a = cnt(f[0], 60), b = cnt(f[1], 24);
+      return a == null || b == null ? null : a * b;
+    }
+    /* 今日の記録を、機能ごとに回数と円にまとめる（円の大きい順） */
+    function todayStats(rows) {
+      const m = {};
+      (rows || []).forEach((r) => {
+        const t = r.tag || "（名前なし）";
+        if (!m[t]) m[t] = { tag: t, n: 0, yen: 0, sns: snsOf(t) };
+        m[t].n += 1; m[t].yen += (Number(r.cost_usd) || 0) * YEN;
+      });
+      return Object.keys(m).map((k) => m[k]).sort((a, b) => b.yen - a.yen || b.n - a.n);
+    }
+    const TW_AUTO = /buzz|radar|hunter|twitterapi/i;                  // twitterapi.io を使っていそうな名前（推測。画面で印を付け直せる）
+
+    /* ---------- 金額の集計 ---------- */
+    async function fetchUsage(from, to) {
+      const until = addDay(to, 1);
+      let all = [];
+      for (let p = 0; p < 60; p++) {
+        const r = await rest("token_usage?select=tag,cost_usd,model&day=gte." + from + "&day=lt." + until + "&order=id.asc&limit=1000&offset=" + (p * 1000));
+        if (!r || !r.length) break;
+        all = all.concat(r);
+        if (r.length < 1000) break;
+      }
+      return all;
+    }
+    /* 手入力の費用 → その期間ぶん（月の期間はそのまま、日の期間は日割り） */
+    function manualFor(per, rows) {
+      const out = {};
+      (rows || []).forEach((r) => {
+        const yen = Number(r.yen) || 0; if (!yen) return;
+        let part = 0;
+        if (per.kind === "month") { if (r.ym === per.ym) part = yen; }
+        else {
+          const ym = String(r.ym), dim = daysInMonth(ym);
+          let n = 0;
+          for (let d = per.from; d <= per.to; d = addDay(d, 1)) if (d.slice(0, 7) === ym) n++;
+          part = yen * n / dim;
+        }
+        if (part > 0) out[r.label] = (out[r.label] || 0) + part;
+      });
+      return Object.keys(out).map((k) => ({ label: k, yen: out[k] }));
+    }
+    /* 円グラフの材料を作る。view = feature（機能別）/ sns（SNS別）/ service（サービス別） */
+    function buildSlices(usage, manual, view) {
+      const m = {};
+      const add = (key, yen, color, sub) => { if (!m[key]) m[key] = { label: key, yen: 0, color: color || null, sub: sub || "" }; m[key].yen += yen; };
+      let ai = 0, man = 0;
+      (usage || []).forEach((r) => {
+        const y = (Number(r.cost_usd) || 0) * YEN; if (!(y > 0)) return; ai += y;
+        const tag = r.tag || "（名前なし）";
+        if (view === "sns") add(snsOf(tag), y, SNS_COLOR[snsOf(tag)]);
+        else if (view === "service") add(kindOf(r.model), y, KIND_COLOR[kindOf(r.model)]);
+        else add(tag, y, null, snsOf(tag));
+      });
+      (manual || []).forEach((r) => {
+        man += r.yen;
+        if (view === "sns") add(manualSns(r.label), r.yen, SNS_COLOR[manualSns(r.label)]);
+        else if (view === "service") add(r.label, r.yen, null, "手入力");
+        else add(r.label, r.yen, null, "手入力");
+      });
+      let arr = Object.keys(m).map((k) => m[k]).sort((a, b) => b.yen - a.yen);
+      if (arr.length > 10) {                                       // 多すぎると読めないので、小さいものは1つにまとめる
+        const head10 = arr.slice(0, 9), rest = arr.slice(9);
+        head10.push({ label: "そのほか（" + rest.length + "件）", yen: rest.reduce((s, x) => s + x.yen, 0), color: REST_COLOR, sub: "" });
+        arr = head10;
+      }
+      let ci = 0;
+      arr.forEach((x) => { if (!x.color) { x.color = PALETTE[ci % PALETTE.length]; ci++; } });
+      return { slices: arr, total: ai + man, ai, man };
+    }
+    function donutSvg(slices, total, centerLabel) {
+      const cx = 90, cy = 90, r = 66, sw = 26, C = 2 * Math.PI * r;
+      const gap = slices.length > 1 ? 2.5 : 0;
+      let off = 0, arcs = "";
+      slices.forEach((s) => {
+        const frac = s.yen / total, len = Math.max(0.01, frac * C - gap);
+        arcs += '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="none" stroke="' + s.color + '" stroke-width="' + sw + '" stroke-dasharray="' + len.toFixed(2) + " " + (C - len).toFixed(2) + '" stroke-dashoffset="' + (-off).toFixed(2) + '" transform="rotate(-90 ' + cx + " " + cy + ')" data-slice="' + esc(s.label) + '"><title>' + esc(s.label) + " " + yenFmt(s.yen) + "</title></circle>";
+        off += frac * C;
+      });
+      return '<svg width="180" height="180" viewBox="0 0 180 180" style="flex-shrink:0" role="img" aria-label="費用の円グラフ">' + arcs +
+        '<text x="' + cx + '" y="' + (cy - 2) + '" text-anchor="middle" font-size="22" font-weight="800" fill="#EAF0FF">' + esc(yenFmt(total)) + "</text>" +
+        '<text x="' + cx + '" y="' + (cy + 16) + '" text-anchor="middle" font-size="11" fill="#8E9BB8">' + esc(centerLabel) + "</text></svg>";
+    }
+
+    /* ---------- 画面の部品 ---------- */
+    const SVG = {
+      power: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v9"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></svg>',
+      play: '<svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12-7.5a1 1 0 0 0 0-1.72l-12-7.5A1 1 0 0 0 7 4.5z"/></svg>',
+      warn: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>',
+      x: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+      copy: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>',
+    };
+    const GAS_SNIPPET = [
+      "/* XPLOSION：GASの自動実行の整理と twitterapi.io の鍵のオフ（貼り足し用の新しい関数。いまのコードは変えません） */",
+      "var XPL_KEEP = ['checkAndPost', 'autopostWatchdog', 'yosouWatchdog'];   // 投稿とその見張り（これは止めません）",
+      "var XPL_DRY = true;   // true＝『削除予定』を出すだけ。本当に消すときだけ false にして保存",
+      "",
+      "/* ① いま毎日動いている自動実行（トリガー）を、実行ログに一覧で出す（何も変えません） */",
+      "function xplTriggerList() {",
+      "  var ts = ScriptApp.getProjectTriggers();",
+      "  if (!ts.length) { Logger.log('自動実行（トリガー）はありません'); return; }",
+      "  ts.forEach(function (t, i) {",
+      "    var n = t.getHandlerFunction();",
+      "    Logger.log((i + 1) + '. ' + n + '  /  ' + t.getEventType() + '  /  ' + (XPL_KEEP.indexOf(n) >= 0 ? '残す（投稿まわり）' : '投稿以外（止めてよい候補）'));",
+      "  });",
+      "}",
+      "",
+      "/* ② 投稿まわり以外の自動実行を止める。XPL_DRY が true の間は『削除予定』を出すだけ */",
+      "function xplTriggerStopNonPosting() {",
+      "  var gone = [];",
+      "  ScriptApp.getProjectTriggers().forEach(function (t) {",
+      "    var n = t.getHandlerFunction();",
+      "    if (XPL_KEEP.indexOf(n) >= 0) return;",
+      "    gone.push(n);",
+      "    if (!XPL_DRY) ScriptApp.deleteTrigger(t);",
+      "  });",
+      "  if (!XPL_DRY) PropertiesService.getScriptProperties().setProperty('XPL_REMOVED_TRIGGERS', gone.join(','));",
+      "  Logger.log((XPL_DRY ? '【削除予定（まだ消していません）】' : '【削除しました】') + (gone.length ? gone.join(' / ') : 'なし'));",
+      "}",
+      "",
+      "/* ③ twitterapi.io の鍵を別名にしまう／戻す（鍵は消えません） */",
+      "function xplTwitterApiOff() {",
+      "  var p = PropertiesService.getScriptProperties();",
+      "  var k = p.getProperty('TWITTER_API_KEY');",
+      "  if (!k) { Logger.log('TWITTER_API_KEY は入っていません（すでにオフ、または別の名前です）'); return; }",
+      "  p.setProperty('TWITTER_API_KEY__OFF', k);",
+      "  p.deleteProperty('TWITTER_API_KEY');",
+      "  Logger.log('twitterapi.io をオフにしました（鍵は TWITTER_API_KEY__OFF にしまってあります）');",
+      "}",
+      "function xplTwitterApiOn() {",
+      "  var p = PropertiesService.getScriptProperties();",
+      "  var k = p.getProperty('TWITTER_API_KEY__OFF');",
+      "  if (!k) { Logger.log('しまってある鍵がありません'); return; }",
+      "  p.setProperty('TWITTER_API_KEY', k);",
+      "  p.deleteProperty('TWITTER_API_KEY__OFF');",
+      "  Logger.log('twitterapi.io をオンに戻しました');",
+      "}",
+    ].join("\n");
+    /* アプリの説明文に出てくる GAS の自動実行（名前は説明文とボスのメモから。実際の一覧は xplTriggerList で確認する） */
+    const GAS_JOBS = [
+      { name: "checkAndPost", what: "予約した投稿を X に出す", verdict: "keep", why: "投稿そのもの。画像つき・LINE配信つきの的中報告は、まだここ経由" },
+      { name: "autopostWatchdog", what: "自動投稿が止まっていないかの見張り（赤い帯）", verdict: "keep", why: "止まったときに気づける安全装置" },
+      { name: "yosouWatchdog", what: "無料予想がゼロの日の見張り（赤い帯）", verdict: "keep", why: "同じく安全装置" },
+      { name: "毎日5時の記録", what: "フォロワー数の自動記録（競合も一緒に取得）", verdict: "stop", why: "投稿とは無関係。止めると「推移記録」のグラフが更新されなくなるだけ。twitterapi.io を使います" },
+      { name: "毎日6時の照合", what: "フォロー返しの照合", verdict: "stop", why: "投稿とは無関係。止めると「フォロー整理」の出どころ表示が増えなくなるだけ" },
+    ];
+
+    function build(el) {
+      head(el, "コストと停止", "自動実行を全部ピッと止める／戻すボタン、twitterapi.io のオフスイッチ、費用の円グラフ（AI・Instagram・外部サービスを全部いっしょに）を1画面にまとめました。",
+        ["赤いボタンを2回押すと、動いている自動実行がすべて止まります（止めたものを覚えているので『再開』で元どおり）", "twitterapi.io だけ止めたいときは、スイッチをオフにします（鍵は消えません）", "下の円グラフで、どれにいくらかかっているかを期間ごとに見ます。AI以外（twitterapi.io・Google Cloud・Supabase）は金額を手で書けます"]);
+
+      const mk = (tag, css, text, parent) => { const n = document.createElement(tag); if (css) n.style.cssText = css; if (text != null && text !== "") n.textContent = text; if (parent) parent.appendChild(n); return n; };
+      const card = (parent, title, sub) => {
+        const c = mk("div", "background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:14px;margin-top:14px", "", parent);
+        c.className = "cs-card";
+        if (title) mk("div", "font-weight:800;font-size:15px;margin-bottom:" + (sub ? "2px" : "10px"), title, c);
+        if (sub) mk("div", "font-size:12.5px;color:var(--muted);margin-bottom:10px;line-height:1.6", sub, c);
+        return c;
+      };
+      const root = mk("div", "", "", el); root.className = "cs-root";
+      const st = { flags: {}, jobs: null, ctlErr: null, sqlMissing: false, armed: false, armTimer: null, busy: false, tagSel: null, per: "month", view: "feature", usage: null, manualAll: [], manualOk: true, costErr: null, todayRows: null, todayErr: null, mMonth: jstDay(0).slice(0, 7) };
+
+      /* ===== A) 強制停止 ===== */
+      const boxA = card(root, "", "");
+      boxA.style.marginTop = "6px";
+      /* ===== B) twitterapi.io ===== */
+      const boxB = card(root, "twitterapi.io", "オフにすると、印を付けた自動実行（Supabase側）を止めます。鍵（TWITTER_API_KEY）は消しません。");
+      /* ===== C) 自動実行の一覧 ===== */
+      const boxC = card(root, "自動実行の一覧", "Supabase（pg_cron）で動いているもの。時刻は日本時間に直してあります。");
+      /* ===== D) 円グラフ ===== */
+      const boxD = card(root, "費用の円グラフ", "AIの利用料（Instagramの機能も含む）に、手で書いた外部サービスの費用を足して、1つのグラフにします。");
+      /* ===== F) GASの自動実行：投稿以外は止めてよいか ===== */
+      const boxF = card(root, "GASの自動実行（投稿以外はいらない？）", "毎日動いている GAS の自動実行を、「投稿に必要」と「止めてよい候補」に分けました。名前はアプリの説明文から拾ったもので、実際の一覧は、下の「完全に止めたいとき」の手順1で確認できます。");
+      /* ===== E) それでも止まらないとき ===== */
+      const boxE = card(root, "完全に止めたいとき（Supabase以外）", "");
+
+      const killed = () => !!(st.flags.kill_all && st.flags.kill_all.on);
+      const twOff = () => !!(st.flags.twitterapi && st.flags.twitterapi.on === false);
+      const sqlMsg = () => '先に「cost_stop_v1_追加分_貼り付け用.sql」を Supabase の SQL Editor に貼って Run してください（1回だけ。いまある表・自動実行は変わりません）。';
+
+      /* ---------- 読み込み ---------- */
+      let ctlSeq = 0;
+      async function loadCtl() {
+        const my = ++ctlSeq;
+        let flags = {}, jobs = null, missing = false, err = null;
+        try {
+          const fr = await rest("xpl_flags?select=key,value,updated_at");
+          (fr || []).forEach((r) => { flags[r.key] = r.value || {}; });
+        } catch (e) { if (e.code === "missing") missing = true; else err = e; }
+        if (!missing) {
+          try { jobs = await rpc("xpl_cron_list", {}); } catch (e) { if (e.code === "missing") missing = true; else err = err || e; }
+        }
+        if (my !== ctlSeq) return;
+        st.flags = flags; st.jobs = Array.isArray(jobs) ? jobs : null; st.sqlMissing = missing; st.ctlErr = err;
+        if (!st.tagSel) {
+          const saved = flags.twitterapi && Array.isArray(flags.twitterapi.jobs) && flags.twitterapi.jobs.length ? flags.twitterapi.jobs : null;
+          st.tagSel = new Set(saved ? saved.map(Number) : (st.jobs || []).filter((j) => TW_AUTO.test((j.jobname || "") + " " + (j.fn || ""))).map((j) => j.jobid));
+        }
+        renderCtl();
+      }
+      let costSeq = 0;
+      async function loadCost() {
+        const my = ++costSeq;
+        const per = periods().find((p) => p.id === st.per) || periods()[2];
+        let usage = null, costErr = null;
+        try { usage = await fetchUsage(per.from, per.to); } catch (e) { costErr = e; }
+        let manual = [], ok = true;
+        try { manual = await rest("xpl_cost_manual?select=ym,label,yen,note&order=ym.desc&limit=500") || []; } catch (e) { ok = false; }
+        let todayRows = null, todayErr = null;
+        if (per.id === "today") todayRows = usage;
+        else { try { todayRows = await fetchUsage(jstDay(0), jstDay(0)); } catch (e) { todayErr = e; } }
+        if (my !== costSeq) return;
+        st.usage = usage; st.costErr = costErr; st.manualAll = manual; st.manualOk = ok; st.todayRows = todayRows; st.todayErr = todayErr;
+        renderCost();
+        renderRun();
+      }
+
+      /* ---------- 操作 ---------- */
+      async function act(label, fn, okMsg) {
+        if (st.busy) return;
+        st.busy = true; renderCtl();
+        try { const r = await fn(); toast(typeof okMsg === "function" ? okMsg(r) : okMsg); }
+        catch (e) { toast(label + "に失敗しました：" + (e && e.message ? e.message : e), "err"); }
+        st.busy = false;
+        await loadCtl();
+      }
+      const doKill = () => act("強制停止", () => rpc("xpl_kill_all", {}), (r) => "全部止めました（" + ((r && r.stopped) || 0) + "件）。再開ボタンで元に戻せます");
+      const doResume = () => act("再開", () => rpc("xpl_resume_all", {}), (r) => "再開しました（" + ((r && r.resumed) || 0) + "件を動かしました）");
+      const doTw = (on) => act("twitterapi.io の切り替え", () => rpc("xpl_twitterapi_set", on ? { p_on: true } : { p_on: false, p_jobids: Array.from(st.tagSel || []) }),
+        (r) => on ? "twitterapi.io をオンに戻しました（" + ((r && r.resumed) || 0) + "件）" : "twitterapi.io をオフにしました（" + ((r && r.stopped) || 0) + "件の自動実行を止めました）");
+      const doJob = (id, active) => act("自動実行の切り替え", () => rpc("xpl_cron_set", { p_jobid: id, p_active: active }), active ? "動かしました" : "止めました");
+
+      /* ---------- A・B・C の描画 ---------- */
+      function renderCtl() {
+        /* A */
+        boxA.innerHTML = "";
+        const k = killed();
+        if (st.sqlMissing) {
+          const w = mk("div", "display:flex;gap:10px;align-items:flex-start;color:var(--warn);font-size:13.5px;line-height:1.7", "", boxA);
+          w.innerHTML = '<span style="flex-shrink:0;margin-top:2px">' + SVG.warn + "</span>";
+          mk("div", "", "停止ボタンと自動実行の一覧は、まだ使えません。" + sqlMsg(), w);
+        } else if (st.ctlErr) {
+          mk("div", "color:var(--bad);font-size:13.5px;line-height:1.7", "状態を読めませんでした：" + (st.ctlErr.message || st.ctlErr), boxA);
+        }
+        if (k) {
+          const at = jstStamp(st.flags.kill_all.at);
+          const bn = mk("div", "background:rgba(255,123,123,.12);border:1px solid var(--bad);border-radius:12px;padding:10px 12px;color:var(--bad);font-weight:800;font-size:14px;margin-bottom:10px;display:flex;gap:8px;align-items:center", "", boxA);
+          bn.innerHTML = SVG.warn; mk("span", "", "強制停止中" + (at ? "（" + at + " から）" : "") + "　自動実行はすべて止まっています", bn);
+        }
+        const kb = mk("button", "width:100%;min-height:78px;border-radius:16px;border:none;color:#fff;font-weight:900;font-size:19px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:12px;font-family:inherit;line-height:1.3;padding:10px 14px;text-align:left", "", boxA);
+        kb.type = "button"; kb.className = "cs-kill";
+        const dis = st.busy || st.sqlMissing || (!k && !st.jobs);
+        if (k) {
+          kb.style.background = "linear-gradient(180deg,#1fcf8a,#0f8f5e)"; kb.innerHTML = SVG.play + "<span>再開する<small style=\"display:block;font-size:12.5px;font-weight:600;opacity:.92\">止めたものだけを元どおりに戻します</small></span>";
+          kb.onclick = () => doResume();
+        } else if (st.armed) {
+          kb.style.background = "linear-gradient(180deg,#ff6a00,#d63a00)"; kb.innerHTML = SVG.power + "<span>もう一度押すと停止します<small style=\"display:block;font-size:12.5px;font-weight:600;opacity:.95\">4秒以内にもう一度（まちがい防止）</small></span>";
+          kb.onclick = () => { clearTimeout(st.armTimer); st.armed = false; doKill(); };
+        } else {
+          kb.style.background = "linear-gradient(180deg,#ff3d57,#b3122b)"; kb.innerHTML = SVG.power + "<span>全部止める（強制停止）<small style=\"display:block;font-size:12.5px;font-weight:600;opacity:.92\">動いている自動実行をすべて停止します</small></span>";
+          kb.onclick = () => { st.armed = true; renderCtl(); clearTimeout(st.armTimer); st.armTimer = setTimeout(() => { st.armed = false; if (el.isConnected) renderCtl(); }, 4000); };
+        }
+        kb.disabled = dis; if (dis) kb.style.opacity = ".5";
+        const n = (st.jobs || []).filter((j) => j.active).length;
+        mk("div", "font-size:12.5px;color:var(--muted);margin-top:8px;line-height:1.6", st.jobs ? ("いま動いている自動実行：" + n + "件 ／ 全部で " + st.jobs.length + "件。止めても、画面の手動ボタンや予約済みの投稿データは消えません。") : "", boxA);
+
+        /* B */
+        while (boxB.children.length > 2) boxB.removeChild(boxB.lastChild);
+        const off = twOff();
+        const row = mk("div", "display:flex;align-items:center;gap:12px;flex-wrap:wrap", "", boxB);
+        const sw = mk("button", "width:64px;height:36px;border-radius:18px;border:none;position:relative;cursor:pointer;flex-shrink:0;background:" + (off ? "#3a4560" : "#2fbf85"), "", row);
+        sw.type = "button"; sw.className = "cs-tw"; sw.setAttribute("role", "switch"); sw.setAttribute("aria-checked", off ? "false" : "true");
+        mk("span", "position:absolute;top:4px;width:28px;height:28px;border-radius:50%;background:#fff;transition:left .15s;left:" + (off ? "4px" : "32px"), "", sw);
+        sw.disabled = st.busy || st.sqlMissing;
+        if (sw.disabled) sw.style.opacity = ".5";
+        sw.onclick = () => doTw(off);
+        const lab = mk("div", "flex:1;min-width:180px", "", row);
+        mk("div", "font-weight:800;font-size:15px;color:" + (off ? "var(--warn)" : "var(--ok)"), off ? "オフ（止めています）" : "オン（使っています）", lab);
+        const at = st.flags.twitterapi && st.flags.twitterapi.at ? jstStamp(st.flags.twitterapi.at) : "";
+        mk("div", "font-size:12.5px;color:var(--muted)", off ? ("止めた自動実行：" + (((st.flags.twitterapi || {}).paused || []).length) + "件" + (at ? "（" + at + "）" : "")) : "印を付けた自動実行：" + (st.tagSel ? st.tagSel.size : 0) + "件（下の一覧の「tw」）", lab);
+        mk("div", "font-size:12.5px;color:var(--muted);margin-top:10px;line-height:1.7", "料金の目安（公式の料金ページ・2026/12/10時点）：$1＝10万クレジットの従量課金で、固定の月額はありません。ツイート1,000件の取得が$0.15（約¥22）、1回の呼び出しは最低でも約¥0.02かかります。毎日少しずつ引かれるのは、自動実行が毎日このAPIを呼んでいるためと考えられます。", boxB);
+        mk("div", "font-size:12.5px;color:var(--muted);margin-top:8px;line-height:1.7", "あわせて確認したいこと：twitterapi.io の Billing に、サブスク（自動更新）や自動チャージの設定が入っていないか。入っていると、使っていなくても定期的に引かれます（こちらからは見えません）。", boxB);
+        mk("div", "font-size:12.5px;color:var(--warn);margin-top:8px;line-height:1.7", "このスイッチが止められるのは、Supabase側の自動実行だけです。GAS側の自動実行や、画面のボタン（レーダー等）からの呼び出しは止まりません。完全に止めるには、いちばん下の「完全に止めたいとき」の手順（鍵をしまう）も行ってください。", boxB);
+
+        /* C */
+        while (boxC.children.length > 2) boxC.removeChild(boxC.lastChild);
+        if (!st.jobs) {
+          mk("div", "font-size:13px;color:var(--muted)", st.sqlMissing ? "SQLを流すと、ここに一覧が出ます。" : (st.ctlErr ? "一覧を読めませんでした。" : "読み込んでいます…"), boxC);
+        } else if (!st.jobs.length) {
+          mk("div", "font-size:13px;color:var(--muted)", "自動実行はありません。", boxC);
+        } else {
+          mk("div", "font-size:12px;color:var(--muted);margin-bottom:8px;line-height:1.6", "右端の「tw」は、twitterapi.io を使っていそうな自動実行の印です（名前からの推測。ちがっていたら付け外ししてください。オフの間は変えられません）。", boxC);
+          st.jobs.forEach((j) => {
+            const r = mk("div", "display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--border)", "", boxC); r.className = "cs-job"; r.setAttribute("data-job", String(j.jobid));
+            const mid = mk("div", "flex:1;min-width:0", "", r);
+            mk("div", "font-weight:700;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap", j.jobname || ("job " + j.jobid), mid);
+            const stt = j.last_status === "succeeded" ? ["成功", "var(--ok)"] : j.last_status === "failed" ? ["失敗", "var(--bad)"] : null;
+            const sub = mk("div", "font-size:12px;color:var(--muted);line-height:1.6", (j.fn ? j.fn + "　" : "") + schedLabel(j.schedule) + "　", mid);
+            if (stt) { const s = mk("span", "color:" + stt[1], "最後：" + stt[0] + (j.last_run ? " " + jstStamp(j.last_run) : ""), sub); s.className = "cs-last"; }
+            else mk("span", "", j.active ? "まだ実行の記録なし" : "", sub);
+            const tw = mk("label", "display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;color:var(--muted);cursor:pointer;flex-shrink:0", "", r);
+            const cb = mk("input", "width:20px;height:20px", "", tw); cb.type = "checkbox"; cb.className = "cs-tag";
+            cb.checked = !!(st.tagSel && st.tagSel.has(j.jobid)); cb.disabled = off || st.busy;
+            cb.onchange = () => { if (cb.checked) st.tagSel.add(j.jobid); else st.tagSel.delete(j.jobid); renderCtl(); };
+            mk("span", "", "tw", tw);
+            const s2 = mk("button", "width:52px;height:30px;border-radius:15px;border:none;position:relative;cursor:pointer;flex-shrink:0;background:" + (j.active ? "#2fbf85" : "#3a4560"), "", r);
+            s2.type = "button"; s2.className = "cs-sw"; s2.setAttribute("role", "switch"); s2.setAttribute("aria-checked", j.active ? "true" : "false"); s2.setAttribute("aria-label", (j.jobname || "") + (j.active ? "を止める" : "を動かす"));
+            mk("span", "position:absolute;top:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:left .15s;left:" + (j.active ? "25px" : "3px"), "", s2);
+            s2.disabled = st.busy || k; if (s2.disabled) s2.style.opacity = ".45";
+            s2.onclick = () => doJob(j.jobid, !j.active);
+          });
+          if (k) mk("div", "font-size:12px;color:var(--muted);margin-top:8px", "強制停止中は、1件ずつは動かせません。先に「再開する」を押してください。", boxC);
+        }
+        renderRun();
+      }
+
+      /* ---------- D：円グラフ ---------- */
+      const dTop = mk("div", "", "", boxD);
+      const dChart = mk("div", "margin-top:12px", "", boxD);
+      const dRun = mk("div", "margin-top:16px;padding-top:14px;border-top:1px solid var(--border)", "", boxD); dRun.className = "cs-run";
+      const dManual = mk("div", "margin-top:16px;padding-top:14px;border-top:1px solid var(--border)", "", boxD);
+      const chipRow = (parent, items, cur, onPick, cls) => {
+        const w = mk("div", "display:flex;gap:6px;flex-wrap:wrap;margin-top:6px", "", parent);
+        items.forEach(([val, lab]) => { const b = mk("button", "min-height:38px;padding:2px 14px;font-size:13px", lab, w); b.type = "button"; b.className = "chip" + (cur === val ? " on" : ""); b.setAttribute("data-val", val); b.onclick = () => onPick(val); });
+        return w;
+      };
+      function renderTop() {
+        dTop.innerHTML = "";
+        mk("div", "font-size:12.5px;color:var(--muted)", "期間", dTop);
+        chipRow(dTop, periods().map((p) => [p.id, p.label]), st.per, (v) => { st.per = v; renderTop(); loadCost(); });
+        mk("div", "font-size:12.5px;color:var(--muted);margin-top:10px", "分け方", dTop);
+        chipRow(dTop, [["feature", "機能別"], ["sns", "SNS別"], ["service", "サービス別"]], st.view, (v) => { st.view = v; renderTop(); renderCost(); });
+      }
+      /* ---------- D の中：いま動いているもの ---------- */
+      function renderRun() {
+        dRun.innerHTML = "";
+        mk("div", "font-weight:800;font-size:14px", "いま動いているもの", dRun);
+        const k = killed();
+        /* 1) 自動実行（Supabase） */
+        const head1 = mk("div", "font-size:13px;margin-top:8px;font-weight:700", "", dRun);
+        if (st.sqlMissing) { head1.textContent = "自動実行（Supabase）：SQLを流すと、ここに出ます。"; head1.style.color = "var(--muted)"; head1.style.fontWeight = "400"; }
+        else if (!st.jobs) { head1.textContent = st.ctlErr ? "自動実行（Supabase）：読めませんでした。" : "自動実行（Supabase）：読み込んでいます…"; head1.style.color = "var(--muted)"; head1.style.fontWeight = "400"; }
+        else {
+          const running = st.jobs.filter((j) => j.active).map((j) => Object.assign({ perDay: runsPerDay(j.schedule) }, j)).sort((a, b) => (b.perDay || 0) - (a.perDay || 0));
+          const total = running.reduce((s, j) => s + (j.perDay || 0), 0);
+          head1.textContent = "自動実行（Supabase）：動いている " + running.length + "件" + (running.length && total ? "　／　1日あたり合計 約" + total.toLocaleString("ja-JP") + "回" : "");
+          if (k) mk("div", "font-size:12.5px;color:var(--bad);margin-top:4px", "強制停止中なので、動いているものはありません。", dRun);
+          running.forEach((j) => {
+            const r = mk("div", "display:flex;align-items:center;gap:8px;padding:7px 0;border-top:1px solid var(--border);font-size:13px", "", dRun); r.className = "cs-run-job"; r.setAttribute("data-job", String(j.jobid));
+            mk("span", "width:9px;height:9px;border-radius:50%;background:var(--ok);flex-shrink:0", "", r);
+            const mid = mk("span", "flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap", j.jobname || ("job " + j.jobid), r);
+            if (st.tagSel && st.tagSel.has(j.jobid)) { const t = mk("span", "font-size:10.5px;color:var(--warn);border:1px solid var(--warn);border-radius:6px;padding:0 5px;flex-shrink:0;white-space:nowrap", "twitterapi.io", r); t.className = "cs-run-tw"; }
+            mk("span", "color:var(--muted);flex-shrink:0;font-size:12px;text-align:right", schedLabel(j.schedule) + (j.perDay ? "（1日" + j.perDay.toLocaleString("ja-JP") + "回）" : ""), r);
+          });
+          const off = st.jobs.filter((j) => !j.active);
+          if (off.length) mk("div", "font-size:12px;color:var(--muted);margin-top:6px;line-height:1.7", "止まっているもの：" + off.length + "件（" + off.map((j) => j.jobname || ("job " + j.jobid)).join("、") + "）", dRun);
+        }
+        /* 2) 今日、実際にAIを使った機能（GAS側で動いているものも、ここに出れば分かる） */
+        mk("div", "font-size:13px;margin-top:14px;font-weight:700", "今日（日本時間）AIを使った機能", dRun);
+        if (st.todayRows == null && !st.todayErr) mk("div", "font-size:12.5px;color:var(--muted);margin-top:4px", "読み込んでいます…", dRun);
+        else if (st.todayErr) mk("div", "font-size:12.5px;color:var(--bad);margin-top:4px", "今日の記録を読めませんでした：" + (st.todayErr.message || st.todayErr), dRun);
+        else {
+          const ts = todayStats(st.todayRows);
+          if (!ts.length) mk("div", "font-size:12.5px;color:var(--muted);margin-top:4px", "今日は、まだAIを使った記録がありません。", dRun);
+          else {
+            mk("div", "font-size:12px;color:var(--muted);margin-top:2px;line-height:1.7", "動いた機能 " + ts.length + "件（実際に動いた記録。GAS側で動いているものも、AIを使えばここに出ます）", dRun);
+            ts.slice(0, 8).forEach((x) => {
+              const r = mk("div", "display:flex;align-items:center;gap:8px;padding:7px 0;border-top:1px solid var(--border);font-size:13px", "", dRun); r.className = "cs-run-ai";
+              mk("span", "width:9px;height:9px;border-radius:50%;background:var(--accent2);flex-shrink:0", "", r);
+              const nm = mk("span", "flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap", x.tag, r);
+              mk("span", "font-size:10.5px;color:var(--muted);border:1px solid var(--border);border-radius:6px;padding:0 5px;margin-left:6px", x.sns, nm);
+              mk("span", "color:var(--muted);flex-shrink:0;font-size:12px;text-align:right", x.n.toLocaleString("ja-JP") + "回　" + yenFmt(x.yen), r);
+            });
+            if (ts.length > 8) mk("div", "font-size:12px;color:var(--muted);margin-top:4px", "ほか " + (ts.length - 8) + "件", dRun);
+          }
+        }
+        mk("div", "font-size:12px;color:var(--muted);margin-top:10px;line-height:1.7", "GAS側の自動実行は、この画面からは見えません。名前の一覧は、下の「完全に止めたいとき」の手順1（xplTriggerList）で出せます。", dRun);
+      }
+      function renderCost() {
+        dChart.innerHTML = "";
+        const per = periods().find((p) => p.id === st.per) || periods()[2];
+        if (st.usage == null && !st.costErr) { mk("div", "font-size:13px;color:var(--muted)", "読み込んでいます…", dChart); renderManual(per); return; }
+        if (st.costErr) mk("div", "color:var(--bad);font-size:13px;line-height:1.7;margin-bottom:8px", "AI利用料を読めませんでした：" + (st.costErr.message || st.costErr), dChart);
+        const man = manualFor(per, st.manualAll);
+        const r = buildSlices(st.usage || [], man, st.view);
+        if (!(r.total > 0)) {
+          mk("div", "font-size:13px;color:var(--muted);line-height:1.7", "この期間の費用の記録がありません。AIを使う機能が動くと、機能ごとの利用料がここに出ます。", dChart);
+          renderManual(per); return;
+        }
+        const todaySet = new Set((st.todayRows || []).map((x) => x.tag || "（名前なし）"));
+        const wrap = mk("div", "display:flex;gap:16px;align-items:center;flex-wrap:wrap;justify-content:center", "", dChart);
+        const svg = mk("div", "", "", wrap); svg.innerHTML = donutSvg(r.slices, r.total, per.label + "の合計");
+        const lg = mk("div", "flex:1;min-width:200px", "", wrap); lg.className = "cs-legend";
+        r.slices.forEach((s) => {
+          const row = mk("div", "display:flex;align-items:center;gap:7px;font-size:13px;margin-top:7px", "", lg); row.className = "cs-leg";
+          mk("span", "width:11px;height:11px;border-radius:50%;background:" + s.color + ";flex-shrink:0", "", row);
+          const nm = mk("span", "flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap", s.label, row);
+          if (s.sub) { const t = mk("span", "font-size:10.5px;color:var(--muted);border:1px solid var(--border);border-radius:6px;padding:0 5px;margin-left:6px", s.sub, nm); t.className = "cs-sub"; }
+          if (st.view === "feature" && todaySet.has(s.label)) { const t = mk("span", "font-size:10.5px;color:var(--ok);border:1px solid var(--ok);border-radius:6px;padding:0 5px;margin-left:6px", "今日も動作", nm); t.className = "cs-today"; }
+          mk("span", "color:var(--muted);flex-shrink:0;text-align:right", (s.yen / r.total * 100).toFixed(1) + "%　" + yenFmt(s.yen), row);
+        });
+        const days = per.days;
+        const sum = mk("div", "font-size:12.5px;color:var(--muted);margin-top:12px;line-height:1.8", "", dChart); sum.className = "cs-sum";
+        sum.textContent = "合計 " + yenFmt(r.total) + "（AIの利用料 " + yenFmt(r.ai) + " ＋ 手で書いた費用 " + yenFmt(r.man) + "）／ 1日あたり 約" + yenFmt(r.total / days);
+        mk("div", "font-size:12px;color:var(--muted);margin-top:4px;line-height:1.7", "※$1＝150円の概算。「SNS別」は機能名からの推定です（金額の合計は変わりません）。" + (per.kind === "day" ? "手で書いた月ごとの費用は、日割りで入れています。" : ""), dChart);
+        renderManual(per);
+      }
+
+      /* ---------- D の下：手で書く費用 ---------- */
+      function renderManual(per) {
+        dManual.innerHTML = "";
+        mk("div", "font-weight:800;font-size:14px", "AI以外の費用を書く（円）", dManual);
+        mk("div", "font-size:12.5px;color:var(--muted);line-height:1.7;margin:2px 0 10px", "twitterapi.io・Google Cloud・Supabase などは、この画面から自動では分かりません。それぞれの請求画面（twitterapi.io は Usage／Billing、Google Cloud は「お支払い」、Supabase は Billing）の金額を月ごとに書くと、上の円グラフに入ります。", dManual);
+        if (!st.manualOk) { mk("div", "font-size:13px;color:var(--warn);line-height:1.7", "手入力の表がまだありません。" + sqlMsg(), dManual); return; }
+        const today = jstDay(0).slice(0, 7);
+        const months = []; let y = today; for (let i = 0; i < 6; i++) { months.push(y); y = prevYm(y); }
+        const f = mk("div", "display:flex;gap:8px;flex-wrap:wrap;align-items:center", "", dManual);
+        const sel = mk("select", "flex:0 0 auto;min-height:42px;padding:0 10px;border-radius:10px;background:var(--surface2);color:var(--text);border:1px solid var(--border-strong)", "", f); sel.className = "cs-m-ym";
+        months.forEach((m) => { const o = document.createElement("option"); o.value = m; o.textContent = (+m.slice(5, 7)) + "月分"; sel.appendChild(o); });
+        sel.value = months.indexOf(st.mMonth) >= 0 ? st.mMonth : today; st.mMonth = sel.value;
+        sel.onchange = () => { st.mMonth = sel.value; renderManual(per); };
+        const lab = mk("input", "flex:1 1 150px;min-width:130px;min-height:42px", "", f); lab.className = "cs-m-label"; lab.placeholder = "名前（例：Supabase）"; lab.setAttribute("list", "cs-m-names"); lab.maxLength = 40;
+        const dl = document.createElement("datalist"); dl.id = "cs-m-names";
+        ["twitterapi.io", "Google Cloud", "Supabase", "Cloud Run", "ドメイン・その他"].forEach((n) => { const o = document.createElement("option"); o.value = n; dl.appendChild(o); });
+        f.appendChild(dl);
+        const yen = mk("input", "flex:0 1 120px;min-width:100px;min-height:42px", "", f); yen.className = "cs-m-yen"; yen.type = "number"; yen.placeholder = "円"; yen.min = "0"; yen.max = "10000000"; yen.inputMode = "numeric";
+        const sv = mk("button", "min-height:42px;padding:0 18px", "保存", f); sv.type = "button"; sv.className = "mini primary cs-m-save"; sv.style.flex = "0 0 auto";
+        sv.onclick = async () => {
+          const nm = lab.value.trim(), v = Number(yen.value);
+          if (!nm) { toast("名前を書いてください", "err"); return; }
+          if (!(v >= 0) || yen.value === "") { toast("金額（円）を書いてください", "err"); return; }
+          sv.disabled = true;
+          try { await rpc("xpl_cost_manual_set", { p_ym: sel.value, p_label: nm, p_yen: v, p_note: null }); toast("保存しました"); await loadCost(); }
+          catch (e) { toast("保存に失敗しました：" + (e && e.message ? e.message : e), "err"); sv.disabled = false; }
+        };
+        const rows = st.manualAll.filter((r) => r.ym === sel.value);
+        if (rows.length) {
+          const ul = mk("div", "margin-top:10px", "", dManual);
+          rows.forEach((r) => {
+            const li = mk("div", "display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--border);font-size:13.5px", "", ul); li.className = "cs-m-row";
+            mk("span", "flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap", r.label, li);
+            mk("span", "color:var(--muted)", yenFmt(r.yen), li);
+            const d = mk("button", "width:34px;height:34px;border-radius:8px;border:1px solid var(--border-strong);background:var(--surface2);color:var(--muted);cursor:pointer;display:inline-flex;align-items:center;justify-content:center", "", li);
+            d.type = "button"; d.className = "cs-m-del"; d.setAttribute("aria-label", r.label + "を消す"); d.innerHTML = SVG.x;
+            d.onclick = async () => { try { await rpc("xpl_cost_manual_del", { p_ym: r.ym, p_label: r.label }); toast("消しました"); await loadCost(); } catch (e) { toast("消せませんでした：" + (e && e.message ? e.message : e), "err"); } };
+          });
+        } else mk("div", "font-size:12.5px;color:var(--muted);margin-top:10px", (+sel.value.slice(5, 7)) + "月分の手入力はまだありません。", dManual);
+      }
+
+      /* ---------- F：GASの仕分け ---------- */
+      GAS_JOBS.forEach((g) => {
+        const r = mk("div", "padding:10px 0;border-top:1px solid var(--border)", "", boxF); r.className = "cs-gasjob";
+        const top = mk("div", "display:flex;align-items:center;gap:8px;flex-wrap:wrap", "", r);
+        mk("span", "font-weight:700;font-size:14px", g.name, top);
+        const keep = g.verdict === "keep";
+        const v = mk("span", "font-size:11.5px;font-weight:800;border-radius:999px;padding:1px 10px;border:1px solid " + (keep ? "var(--ok)" : "var(--warn)") + ";color:" + (keep ? "var(--ok)" : "var(--warn)"), keep ? "残す" : "止めてよい候補", top); v.className = "cs-verdict";
+        mk("div", "font-size:13px;margin-top:3px", g.what, r);
+        mk("div", "font-size:12.5px;color:var(--muted);margin-top:2px;line-height:1.7", g.why, r);
+      });
+      mk("div", "font-size:12.5px;color:var(--muted);margin-top:10px;line-height:1.7", "止めたあとで必要になったら、GASエディタで「setupTriggers」を1回実行すると、記録用の自動実行は作り直せます（アプリの説明文にある手順です）。ここに無い名前が一覧に出たら、その名前を教えてください。仕分けします。", boxF);
+
+      /* ---------- E：それでも止まらないとき ---------- */
+      mk("div", "font-size:13px;color:var(--muted);line-height:1.8", "いちばん確実なのは、GASの自動実行を整理して、鍵をしまって twitterapi.io を呼べなくすることです。鍵は消えません（名前を変えるだけ。戻すときは逆の手順）。", boxE);
+      const steps = mk("ol", "margin:10px 0 0;padding-left:20px;font-size:13.5px;line-height:1.9", "", boxE);
+      [
+        "GAS：エディタを開き、下の関数をファイルの末尾に貼り足して保存。まず「xplTriggerList」を実行すると、毎日動いている自動実行が「残す／止めてよい候補」つきで実行ログに出ます。",
+        "投稿以外を止めるなら「xplTriggerStopNonPosting」を実行。最初は「削除予定」を出すだけで、何も消えません。内容がよければ、1行目付近の XPL_DRY を false に書き換えて、もう一度実行すると削除されます。",
+        "鍵をしまう：「xplTwitterApiOff」を実行（戻すときは「xplTwitterApiOn」）。",
+        "Supabase：Edge Functions → Secrets で「TWITTER_API_KEY」を削除（鍵の値は twitterapi.io の画面でいつでも見られるので、戻すときは同じ名前で入れ直すだけです）。",
+        "確認：翌日、twitterapi.io の Usage（使用量）が増えていなければ止まっています。増えているときは、増えた時刻をこちらに教えてください。",
+      ].forEach((t) => mk("li", "", t, steps));
+      const det = mk("details", "margin-top:12px", "", boxE);
+      mk("summary", "cursor:pointer;font-size:13.5px;font-weight:700;color:var(--accent2)", "GASに貼る関数を見る", det);
+      const pre = mk("pre", "margin:8px 0 0;padding:10px;border-radius:10px;background:var(--surface2);border:1px solid var(--border);font-size:11.5px;line-height:1.6;overflow:auto;max-height:260px;white-space:pre", GAS_SNIPPET, det); pre.className = "cs-gas";
+      const cp = mk("button", "margin-top:8px;min-height:40px;padding:0 14px;display:inline-flex;align-items:center;gap:6px", "", det); cp.type = "button"; cp.className = "mini cs-copy"; cp.style.flex = "0 0 auto";
+      cp.innerHTML = SVG.copy + "<span>コピーする</span>";
+      cp.onclick = async () => {
+        let ok = false;
+        try { await navigator.clipboard.writeText(GAS_SNIPPET); ok = true; } catch (e) {
+          try { const ta = document.createElement("textarea"); ta.value = GAS_SNIPPET; ta.style.cssText = "position:fixed;left:-9999px"; document.body.appendChild(ta); ta.select(); ok = document.execCommand("copy"); ta.remove(); } catch (e2) {}
+        }
+        toast(ok ? "コピーしました" : "コピーできませんでした（枠の文字を選んでコピーしてください）", ok ? "" : "err");
+      };
+
+      renderTop(); renderCtl(); renderCost(); renderRun();
+      loadCtl(); loadCost();
+      document.addEventListener("visibilitychange", () => { if (el.isConnected && !document.hidden && !st.busy) { loadCtl(); } });
+    }
+    return { enabled, build, _t: { schedLabel, snsOf, kindOf, buildSlices, manualFor, periods, runsPerDay, todayStats } };
+  })();
+  BUILDERS.coststop = (el) => CST.build(el);
+  try { BUILDERS.coststop._t = CST._t; } catch (e) {}
+  /* ?coststop=0 でOFFにした端末だけ、メニューに出さない（既存の画面・動作には一切触れない） */
+  if (CST.enabled()) {
+    if (!TABS.some((t) => t && t.id === "coststop")) TABS.push({ id: "coststop", num: "", label: "コストと停止" });
+    try {
+      const _cg = NAV_GROUPS.find((g) => g.id === "config");
+      if (_cg && _cg.tabs.indexOf("coststop") < 0) _cg.tabs.push("coststop");
+    } catch (e) {}
+    try {
+      if (typeof NAV_GROUPS_IG !== "undefined") {
+        const _ig = NAV_GROUPS_IG.find((g) => g.id === "ig_config");
+        if (_ig && _ig.tabs.indexOf("coststop") < 0) _ig.tabs.push("coststop");
+      }
+    } catch (e) {}
+  }
+  } catch (e) {
+    try { console.warn("コストと停止タブを読み込めませんでした（他の機能には影響しません）", e); } catch (_) {}
   }
 })();
 </script>
