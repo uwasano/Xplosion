@@ -1803,7 +1803,7 @@ function followPaceHtml_() {
 
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
 const $ = (id) => document.getElementById(id);
-const APP_VERSION = "492";
+const APP_VERSION = "494";
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
 /* エラーメッセージ(error_msg)を人間語の「原因＋対処」に翻訳する。
@@ -15913,7 +15913,7 @@ BUILDERS.talk = (el) => TALK.build(el);
     try { console.warn("インスタ3投稿タブを読み込めませんでした（他の機能には影響しません）", e); } catch (_) {}
   }
 })();
-/* ================= v492 コストと停止（強制停止ボタン／twitterapi.io のオフスイッチ／Supabase と GAS の自動実行を1つの一覧にして1件ずつ入切（役割つき・押すとすぐ切り替わる）／費用の円グラフと費用ランキング。追加SQL cost_stop_v1＋GAS v82。メニューは「設定」の中。?coststop=0 でメニューから隠せる） ================= */
+/* ================= v494 コストと停止（ホームの円グラフにも X API・twitterapi.io・手入力の外部費用を足す）／v492 コストと停止（強制停止ボタン／twitterapi.io のオフスイッチ／Supabase と GAS の自動実行を1つの一覧にして1件ずつ入切（役割つき・押すとすぐ切り替わる）／費用の円グラフと費用ランキング。追加SQL cost_stop_v1＋GAS v82。メニューは「設定」の中。?coststop=0 でメニューから隠せる） ================= */
 (function () {
   try {
   /* 必要な部品が無い版のXplosionでも、他の機能に影響しないよう、何もせずに終わる */
@@ -16107,8 +16107,8 @@ BUILDERS.talk = (el) => TALK.build(el);
       (manual || []).forEach((r) => {
         man += r.yen;
         if (view === "sns") add(manualSns(r.label), r.yen, SNS_COLOR[manualSns(r.label)]);
-        else if (view === "service") add(r.label, r.yen, null, "手入力");
-        else add(r.label, r.yen, null, "手入力");
+        else if (view === "service") add(r.label, r.yen, r.color || null, r.sub || "手入力");
+        else add(r.label, r.yen, r.color || null, r.sub || "手入力");
       });
       let arr = Object.keys(m).map((k) => m[k]).sort((a, b) => b.yen - a.yen);
       const all = arr.slice();                                       // ランキング用：まとめる前の全部
@@ -16184,6 +16184,8 @@ BUILDERS.talk = (el) => TALK.build(el);
     /* 名前（と、Edge が受け取る処理名 act）の中の言葉から、役割を考える（推測）。buzz 系は、裏バズ解剖エンジンの段階の1つとして書く */
     const SUP_WORDS_BUZZ = [
       [/gate/i, "予約された投稿をバズの観点で採点する"],
+      [/gaps?/i, "自分の投稿に足りない所を探す"],
+      [/calibrat/i, "採点の物差しを、実際の反応に合わせて直す"],
       [/collect|harvest|scan|search|fetch|gather/i, "バズっている投稿を集める"],
       [/dissect|analy|解剖/i, "集めた投稿を分解して、なぜ伸びたかを調べる"],
       [/digest|summar|report/i, "調べた結果をまとめる"],
@@ -16206,8 +16208,8 @@ BUILDERS.talk = (el) => TALK.build(el);
       const text = nm + " " + act;
       if (/^buzz-|buzz-engine/i.test(nm + " " + fn)) {
         const w = SUP_WORDS_BUZZ.filter((p) => p[0].test(text)).map((p) => p[1]);
-        return { what: "裏バズ解剖（buzz-engine）：" + (w.length ? w.join("／") : "他人のバズ投稿を調べて、自動投稿の学習に使う"), verdict: "check", guess: true, buzz: true,
-          why: "裏バズ解剖エンジンの一部と思われます（名前からの推測）。他人のバズ投稿を調べて自動投稿の学習・採点に使い、twitterapi.io も使います。止めると、学習・採点が進まなくなります。投稿そのものが止まるかは、こちらからは確認できていません。" };
+        return { what: "裏バズ解剖（buzz-engine）：" + (w.length ? w.join("／") : "この係が何をするかは、名前だけでは分かりません"), verdict: "check", guess: true, buzz: true,
+          why: "裏バズ解剖エンジン（buzz-engine）の一部と思われます。役割は名前からの推測で、中身のコードは確認していません。buzz-engine は twitterapi.io を使う作りですが、この係が毎回呼ぶかは分かっていません。学習や採点に実際に使われているかも、ここからは確かめられません。止めると学習・採点が進まなくなる可能性があります。投稿そのものが止まるかは確認できていません。" };
       }
       const w = SUP_WORDS_GEN.filter((p) => p[0].test(text)).map((p) => p[1]);
       if (w.length) return { what: w.join("／"), guess: true };
@@ -16227,7 +16229,7 @@ BUILDERS.talk = (el) => TALK.build(el);
         return c;
       };
       const root = mk("div", "", "", el); root.className = "cs-root";
-      const st = { flags: {}, jobs: null, ctlErr: null, sqlMissing: false, gas: null, gasErr: null, gasBusy: false, bal: null, balErr: null, balBusy: false, armed: false, armTimer: null, busy: false, tagSel: null, per: "month", view: "feature", usage: null, manualAll: [], manualOk: true, costErr: null, todayRows: null, todayErr: null, mMonth: jstDay(0).slice(0, 7), listF: "all", open: new Set(), rankMode: "yen", rankAll: false, gasConf: null, killedIds: null };
+      const st = { flags: {}, jobs: null, ctlErr: null, sqlMissing: false, gas: null, gasErr: null, gasBusy: false, bal: null, balErr: null, balBusy: false, armed: false, armTimer: null, busy: false, tagSel: null, per: "month", view: "feature", usage: null, manualAll: [], manualOk: true, costErr: null, todayRows: null, todayErr: null, mMonth: jstDay(0).slice(0, 7), listF: "all", open: new Set(), rankMode: "yen", rankAll: false, gasConf: null, killedIds: null, est: [], estNotes: [], estPer: "" };
 
       /* ===== A) 強制停止 ===== */
       const boxA = card(root, "", "");
@@ -16237,7 +16239,7 @@ BUILDERS.talk = (el) => TALK.build(el);
       /* ===== L) 自動実行の一覧（Supabase と GAS をいっしょに・1つずつ入切） ===== */
       const boxL = card(root, "自動実行の一覧（1つずつ入切）", "Supabase と GAS を1つにまとめました。右のスイッチで1つずつ止める・動かせます（押すとすぐ切り替わり、裏で反映します）。");
       /* ===== D) 円グラフ ===== */
-      const boxD = card(root, "費用の円グラフとランキング", "AIの利用料（Instagramの機能も含む）に、手で書いた外部サービスの費用を足して、1つのグラフにします。");
+      const boxD = card(root, "費用の円グラフとランキング", "AIの利用料（Instagramの機能も含む）に、X API・twitterapi.io の自動の計算と、手で書いた外部サービスの費用を足して、1つのグラフにします。同じ内容はホームの円グラフにも出ます。");
       /* ===== E) それでも止まらないとき ===== */
       const boxE = card(root, "準備と、完全に止めたいとき", "");
 
@@ -16319,8 +16321,18 @@ BUILDERS.talk = (el) => TALK.build(el);
         const todayRows = per.id === "today" ? usage : (t.e ? null : t.v), todayErr = per.id === "today" ? null : (t.e || null);
         if (my !== costSeq) return;
         st.usage = usage; st.costErr = costErr; st.manualAll = manual; st.manualOk = ok; st.todayRows = todayRows; st.todayErr = todayErr;
+        if (st.estPer !== per.id) { st.est = []; st.estNotes = []; }
         renderCost();
         renderRun();
+        /* X API・twitterapi.io の自動の計算は、遅いので、描いたあとに取って1回だけ描き直す */
+        try {
+          const labs = manualFor(per, manual).map((x) => x.label);
+          const a = await EXT.autoRows(per.from, per.to, labs);
+          if (my !== costSeq) return;
+          st.est = a.rows; st.estNotes = a.notes; st.estPer = per.id;
+          renderCost();
+        } catch (e) {}
+        try { EXT.twSnapshot().then((added) => { if (added && my === costSeq) loadCost(); }, () => {}); } catch (e) {}
       }
 
       /* ---------- 操作 ---------- */
@@ -16648,6 +16660,7 @@ BUILDERS.talk = (el) => TALK.build(el);
         const hs = mk("div", "display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-top:16px;padding-bottom:2px", "", boxL);
         mk("span", "font-weight:800;font-size:14px", "Supabase の自動実行（pg_cron）", hs);
         if (sOk) mk("span", "font-size:12px;color:var(--muted)", "動いている " + sRun + "／" + sRows.length, hs);
+        if (sOk) mk("div", "font-size:11.5px;color:var(--muted);line-height:1.6;margin:2px 0 4px", "「送信OK」は、タイマーが処理を呼び出せたという意味です。中身がうまくいったかは、Supabase の Edge Functions のログで見てください。", boxL).className = "cs-sendnote";
         if (!sOk) {
           mk("div", "font-size:13px;color:var(--muted);line-height:1.7", st.sqlMissing ? "SQLを流すと、ここに出ます。" : (st.ctlErr ? "一覧を読めませんでした。" : "読み込んでいます…"), boxL);
         } else if (!sRows.length) {
@@ -16664,8 +16677,8 @@ BUILDERS.talk = (el) => TALK.build(el);
             const why = supStopReason(j);
             if (why) { const st1 = mk("span", "color:var(--warn);margin-right:8px", why, o.meta); st1.className = "cs-state"; }
             mk("span", "", schedLabel(j.schedule) + (x.perDay ? "（1日" + x.perDay.toLocaleString("ja-JP") + "回）" : "") + "　", o.meta);
-            const stt = j.last_status === "succeeded" ? ["成功", "var(--ok)"] : j.last_status === "failed" ? ["失敗", "var(--bad)"] : null;
-            if (stt) { const s = mk("span", "color:" + stt[1], "最後：" + stt[0] + (j.last_run ? " " + jstStamp(j.last_run) : ""), o.meta); s.className = "cs-last"; }
+            const stt = j.last_status === "succeeded" ? ["送信OK", "var(--ok)"] : j.last_status === "failed" ? ["送信NG", "var(--bad)"] : null;
+            if (stt) { const s = mk("span", "color:" + stt[1], "最後の呼び出し：" + stt[0] + (j.last_run ? " " + jstStamp(j.last_run) : ""), o.meta); s.className = "cs-last"; }
             else if (j.active) mk("span", "", "まだ実行の記録なし", o.meta);
             if (pend) mk("span", "color:var(--accent2)", "反映しています…", o.meta).className = "cs-pend";
             const tw = mk("label", "display:flex;align-items:center;gap:4px;font-size:11px;color:var(--muted);cursor:pointer", "", o.line);
@@ -16701,7 +16714,7 @@ BUILDERS.talk = (el) => TALK.build(el);
             const uses = (st.gas.usage && st.gas.usage.byJob && st.gas.usage.byJob[g.name]) || 0, tws = (st.gas.tw && st.gas.tw.byJob && st.gas.tw.byJob[g.name]) || 0;
             const why = gasStopReason(g.name);
             const noTrig = !g.inner && st.gas.triggers && !st.gas.triggers[g.name];
-            const stat = mk("span", "color:" + (why || noTrig ? "var(--warn)" : "var(--ok)"), (noTrig ? "トリガーがありません（動いていません）" : (why || "動いています")) + "　今日 " + uses.toLocaleString("ja-JP") + "回" + (tws ? "（twitterapi.io " + tws.toLocaleString("ja-JP") + "回）" : ""), o.meta); stat.className = "cs-gasstat";
+            const stat = mk("span", "color:" + (why || noTrig ? "var(--warn)" : "var(--ok)"), (noTrig ? "トリガーがありません（動いていません）" : (why || "動いています")) + "　今日の通信 " + uses.toLocaleString("ja-JP") + "回" + (tws ? "（twitterapi.io " + tws.toLocaleString("ja-JP") + "回）" : ""), o.meta); stat.className = "cs-gasstat";
             if (gasQ.inflight[g.name] !== undefined || gasQ.want[g.name] !== undefined) mk("span", "color:var(--accent2)", "反映しています…", o.meta).className = "cs-pend";
             const s2 = swBtn(o.line, !gasDis(g.name), st.busy || gasKilled(), g.name + (gasDis(g.name) ? "を動かす" : "を止める"), "cs-gsw");
             s2.onclick = () => toggleGas(g.name, s2);
@@ -16773,7 +16786,7 @@ BUILDERS.talk = (el) => TALK.build(el);
         if (st.rankMode === "calls") { renderRankCalls(); return; }
         mk("div", "font-size:12.5px;color:var(--muted);margin-top:8px;line-height:1.7", per.label + "の費用を、多い順に並べました（" + VIEW_LABEL[st.view] + "。上の「期間」「分け方」で変わります）。", dRank);
         if (st.usage == null && !st.costErr) { mk("div", "font-size:13px;color:var(--muted);margin-top:6px", "読み込んでいます…", dRank); return; }
-        const b = buildSlices(st.usage || [], manualFor(per, st.manualAll), st.view);
+        const b = buildSlices(st.usage || [], manualFor(per, st.manualAll).concat(st.est || []), st.view);
         if (!(b.total > 0)) { mk("div", "font-size:13px;color:var(--muted);line-height:1.7;margin-top:6px", "この期間の費用の記録がありません。", dRank); return; }
         const list = st.rankAll ? b.all : b.all.slice(0, 10), max = b.all[0].yen;
         list.forEach((s, i) => {
@@ -16790,7 +16803,8 @@ BUILDERS.talk = (el) => TALK.build(el);
           const mb = mk("button", "min-height:40px;padding:0 14px;margin-top:8px", st.rankAll ? "上位10件だけにする" : "ほか " + (b.all.length - 10) + "件も見る", dRank); mb.type = "button"; mb.className = "mini cs-rank-more";
           mb.onclick = () => { st.rankAll = !st.rankAll; renderRank(); };
         }
-        mk("div", "font-size:12px;color:var(--muted);margin-top:8px;line-height:1.7", "合計 " + yenFmt(b.total) + "。AIの利用料に、手で書いた外部サービス（twitterapi.io など）の費用を足した金額です。$1＝150円の概算。", dRank);
+        mk("div", "font-size:12px;color:var(--muted);margin-top:8px;line-height:1.7", "合計 " + yenFmt(b.total) + "。AIの利用料に、外部サービスの費用（X API・twitterapi.io は自動の計算、そのほかは手入力）を足した金額です。$1＝150円の概算。", dRank);
+        (st.estNotes || []).forEach((t) => mk("div", "font-size:11.5px;color:var(--muted);margin-top:4px;line-height:1.6", t, dRank).className = "cs-estnote");
       }
       /* 動いた回数のランキング：費用そのものではないが、twitterapi.io のように「1回ごとに少しずつ引かれる」ものは、回数が多いものほど残高を減らす */
       function renderRankCalls() {
@@ -16842,7 +16856,7 @@ BUILDERS.talk = (el) => TALK.build(el);
         const per = periods().find((p) => p.id === st.per) || periods()[2];
         if (st.usage == null && !st.costErr) { mk("div", "font-size:13px;color:var(--muted)", "読み込んでいます…", dChart); renderManual(per); return; }
         if (st.costErr) mk("div", "color:var(--bad);font-size:13px;line-height:1.7;margin-bottom:8px", "AI利用料を読めませんでした：" + (st.costErr.message || st.costErr), dChart);
-        const man = manualFor(per, st.manualAll);
+        const man = manualFor(per, st.manualAll).concat(st.est || []);
         const r = buildSlices(st.usage || [], man, st.view);
         if (!(r.total > 0)) {
           mk("div", "font-size:13px;color:var(--muted);line-height:1.7", "この期間の費用の記録がありません。AIを使う機能が動くと、機能ごとの利用料がここに出ます。", dChart);
@@ -16925,7 +16939,158 @@ BUILDERS.talk = (el) => TALK.build(el);
       loadCtl(); loadCost(); loadGas(false);
       document.addEventListener("visibilitychange", () => { if (el.isConnected && !document.hidden && !st.busy) { loadCtl(); loadGas(false); } });
     }
-    return { enabled, build, _t: { schedLabel, snsOf, kindOf, buildSlices, manualFor, periods, runsPerDay, todayStats, GAS_JOBS, GAS_TW_ONLY, SUP_ROLES, supRole } };
+    /* ================= v494 ホームの円グラフに、外部サービスの費用を足す =================
+       ・X API（公式）：今月の「投稿済み」の件数から計算する推定（通常の投稿 0.015 ドル／件、URL入りは 0.2 ドル／件。公式ドキュメントの保存版の単価。実際の単価は X の開発者画面で確認）
+       ・twitterapi.io：残高の減りから計算（GAS が教えてくれる残高を、画面を開いたときに3時間に1回だけ記録。2回以上たまると出る）
+       ・手入力：「コストと停止」で月ごとに入れた金額（Google Cloud の待機料・保管料、Supabase の月額など）
+       ホーム本体のコードには触れず、描く関数 renderCostPie を包んで、描いたあとに足す。包めなかったときは何もしない */
+    const EXT = (() => {
+      const X_POST_USD = 0.015, X_URL_USD = 0.2;
+      const KV_HIST = "xpl_twbal_hist";
+      const COL_X = "#38bdf8", COL_TW = "#fb923c", COL_MAN = ["#a3e635", "#f472b6", "#c084fc", "#2dd4bf", "#facc15"];
+      const LBL_X = "X API（投稿・推定）", LBL_TW = "twitterapi.io（残高の減り）";
+      const RE_X = /x\s*api|公式\s*api|twitter(?!api)/i, RE_TW = /twitterapi/i;
+      const isoJst0 = (day) => new Date(Date.parse(day + "T00:00:00Z") - 9 * 3600e3).toISOString();   // 日本時間の0時（UTC表記）
+      async function pagedAll(base) {
+        let all = [];
+        for (let p = 0; p < 40; p++) {
+          const r = await rest(base + "&order=id.asc&limit=1000&offset=" + (p * 1000));
+          if (!r || !r.length) break;
+          all = all.concat(r);
+          if (r.length < 1000) break;
+        }
+        return all;
+      }
+      /* ---- X API：投稿済みの件数から ---- */
+      async function xEstimate(from, to) {
+        const q = "&status=eq.posted&posted_at=gte." + encodeURIComponent(isoJst0(from)) + "&posted_at=lt." + encodeURIComponent(isoJst0(addDay(to, 1)));
+        let rows;
+        try { rows = await pagedAll("scheduled_posts?select=id,url_replied" + q); }
+        catch (e) { if (e && e.code === "nocfg") throw e; rows = await pagedAll("scheduled_posts?select=id" + q); }   // url_replied の列が無い古い版
+        let withUrl = [];
+        try { withUrl = await pagedAll("scheduled_posts?select=id&text=ilike.*http*" + q); } catch (e) {}
+        const n = rows.length, nUrl = withUrl.length, nRep = rows.filter((r) => r.url_replied === true).length;
+        return { n, nUrl, nRep, usd: Math.max(0, n - nUrl) * X_POST_USD + (nUrl + nRep) * X_URL_USD };
+      }
+      /* ---- twitterapi.io：残高の記録 ---- */
+      async function kvRead() {
+        try {
+          if (typeof kvGet === "function") { const v = await kvGet(KV_HIST, null); return v && Array.isArray(v.p) ? v.p.filter((x) => Array.isArray(x) && isFinite(x[0]) && isFinite(x[1])) : []; }
+        } catch (e) {}
+        return [];
+      }
+      let snapMemo = 0;
+      /* 残高を1回聞いて記録する（3時間以内に記録があれば聞かない）。記録を足したら true */
+      async function twSnapshot() {
+        if (Date.now() - snapMemo < 600000) return false;
+        snapMemo = Date.now();
+        if (!gasAvail() || typeof kvSet !== "function") return false;
+        let pts = await kvRead();
+        if (pts.length && Date.now() - pts[pts.length - 1][0] < 3 * 3600e3) return false;
+        let r; try { r = await gasCall("xplCostStatus", { balance: true }); } catch (e) { return false; }
+        const b = r && r.balance;
+        if (!b || b.ok !== true || !isFinite(b.credits)) return false;
+        /* GAS が覚えている、きのうまでの残高も、記録に無い日だけ足す */
+        const dayOf = (t) => new Date(t + 9 * 3600e3).toISOString().slice(0, 10).replace(/-/g, "");
+        const have = new Set(pts.map((p) => dayOf(p[0]))), today = dayOf(Date.now());
+        (b.history || []).forEach((h) => {
+          if (!h || !/^\d{8}$/.test(String(h.day)) || String(h.day) >= today || have.has(String(h.day))) return;
+          const d = String(h.day), t0 = Date.parse(d.slice(0, 4) + "-" + d.slice(4, 6) + "-" + d.slice(6, 8) + "T12:00:00Z") - 9 * 3600e3;
+          if (isFinite(h.first)) pts.push([t0, Number(h.first)]);
+          if (isFinite(h.last) && h.last !== h.first) pts.push([t0 + 60000, Number(h.last)]);
+        });
+        pts.push([Date.now(), Number(b.credits)]);
+        pts.sort((a, c) => a[0] - c[0]);
+        if (pts.length > 600) pts = pts.slice(-600);
+        try { await kvSet(KV_HIST, { v: 1, p: pts }); } catch (e) { return false; }
+        return true;
+      }
+      /* 期間の中で、残高が減った分（増えた区間＝チャージは含めない） */
+      async function twSpend(from, to) {
+        const pts = await kvRead();
+        if (pts.length < 2) return { pending: true, n: pts.length };
+        const lo = Date.parse(from + "T00:00:00Z") - 9 * 3600e3, hi = Date.parse(addDay(to, 1) + "T00:00:00Z") - 9 * 3600e3;
+        let credits = 0, topup = 0;
+        for (let i = 1; i < pts.length; i++) {
+          if (pts[i][0] < lo || pts[i][0] >= hi) continue;
+          const d = pts[i - 1][1] - pts[i][1];
+          if (d >= 0) credits += d; else topup++;
+        }
+        return { usd: credits / 100000, topup, n: pts.length };
+      }
+      /* ---- 自動の計算ぶん（手入力に同じ名前の項目があれば、手入力を優先） ---- */
+      async function autoRows(from, to, manualLabels) {
+        const rows = [], notes = [], labels = manualLabels || [];
+        if (labels.some((l) => RE_X.test(l))) notes.push("X API：手入力の金額を使っています。");
+        else {
+          try {
+            const x = await xEstimate(from, to);
+            if (x.usd > 0) rows.push({ label: LBL_X, yen: x.usd * YEN, sub: "推定", color: COL_X });
+            notes.push("X API（推定）：投稿済み" + x.n + "件" + (x.nUrl ? "（本文にURLあり" + x.nUrl + "件）" : "") + (x.nRep ? "・URL付きの自動リプ" + x.nRep + "件" : "") + "から計算（通常0.015ドル／件・URL入りは0.2ドル／件）。リプ・引用など予約投稿でないものは含みません。");
+          } catch (e) { notes.push("X API：投稿数を読めませんでした。"); }
+        }
+        if (labels.some((l) => RE_TW.test(l))) notes.push("twitterapi.io：手入力の金額を使っています。");
+        else {
+          try {
+            const t = await twSpend(from, to);
+            if (t.pending) notes.push("twitterapi.io：残高を記録しています（" + t.n + "回分。2回たまると、減った分から費用が出ます）。");
+            else {
+              if (t.usd > 0) rows.push({ label: LBL_TW, yen: t.usd * YEN, sub: "実測", color: COL_TW });
+              notes.push("twitterapi.io：残高の減りから計算（記録" + t.n + "回分" + (t.topup ? "・チャージをはさむ区間は含めていません" : "") + "）。画面を開いた間隔で区切るので、日ごとの正確さは粗めです。");
+            }
+          } catch (e) { notes.push("twitterapi.io：残高の記録を読めませんでした。"); }
+        }
+        return { rows, notes };
+      }
+      /* ---- ホーム ---- */
+      let homeSeq = 0;
+      async function homeRows(ym, from, to) {
+        let manual = []; try { manual = (await rest("xpl_cost_manual?select=ym,label,yen&ym=eq." + ym + "&limit=100")) || []; } catch (e) {}
+        const a = await autoRows(from, to, manual.filter((m) => Number(m.yen) > 0).map((m) => m.label));
+        const man = manual.filter((m) => Number(m.yen) > 0).map((m, i) => ({ label: m.label, yen: Number(m.yen), sub: "手入力", color: COL_MAN[i % COL_MAN.length] }));
+        return { rows: a.rows.concat(man), notes: a.notes };
+      }
+      async function homeExtend(orig, box, data, modelData, again) {
+        const my = ++homeSeq;
+        const today = jstDay(0), ym = today.slice(0, 7);
+        let ext; try { ext = await homeRows(ym, ym + "-01", today); } catch (e) { return; }
+        if (my !== homeSeq || !box.isConnected) return;
+        const rows = ext.rows.filter((r) => r.yen > 0);
+        if (rows.length) {
+          const d2 = data.concat(rows.map((r) => ({ tag: r.label, cost: r.yen / YEN, color: r.color })));
+          const m2 = modelData.concat(rows.map((r) => ({ name: r.label, cost: r.yen / YEN, color: r.color })));
+          orig(box, d2, "今月の費用（AI＋外部サービス）", m2);
+          [...box.querySelectorAll("div")].forEach((d) => { if (d.children.length === 0 && /^モデル別内訳/.test(d.textContent)) d.textContent = "サービス別の内訳（AIのモデル・外部サービス）"; });
+        }
+        [...box.querySelectorAll(".xpl-ext-note")].forEach((e) => e.remove());
+        const card = box.firstElementChild;
+        if (card && ext.notes.length) {
+          const n = document.createElement("div"); n.className = "xpl-ext-note";
+          n.style.cssText = "font-size:12px;color:var(--muted);margin-top:8px;line-height:1.7";
+          n.textContent = ext.notes.join("　") + "　Google Cloud の待機料・保管料や Supabase の月額など記録されない費用は、「コストと停止」で月ごとに手入力すると、ここに入ります。";
+          card.appendChild(n);
+        }
+        if (!again) {   // 残高の記録は、描いたあとに取る（待たせない）。記録が増えたら1回だけ描き直す
+          twSnapshot().then((added) => { if (added && my === homeSeq && box.isConnected) homeExtend(orig, box, data, modelData, true); }, () => {});
+        }
+      }
+      function installHome() {
+        let orig;
+        try { orig = renderCostPie; } catch (e) { return false; }
+        if (typeof orig !== "function" || orig.__xplExt) return false;
+        const wrapped = function (box, data, title, modelData) {
+          const ret = orig.apply(this, arguments);
+          try { if (box && /今月.*AI利用料/.test(String(title || ""))) homeExtend(orig, box, Array.isArray(data) ? data : [], Array.isArray(modelData) ? modelData : [], false); } catch (e) {}
+          return ret;
+        };
+        wrapped.__xplExt = true;
+        try { renderCostPie = wrapped; } catch (e) { return false; }
+        return true;
+      }
+      return { autoRows, xEstimate, twSnapshot, twSpend, installHome, homeRows };
+    })();
+    if (enabled()) { try { EXT.installHome(); } catch (e) {} }
+    return { enabled, build, _t: { EXT, schedLabel, snsOf, kindOf, buildSlices, manualFor, periods, runsPerDay, todayStats, GAS_JOBS, GAS_TW_ONLY, SUP_ROLES, supRole } };
   })();
   BUILDERS.coststop = (el) => CST.build(el);
   try { BUILDERS.coststop._t = CST._t; } catch (e) {}
