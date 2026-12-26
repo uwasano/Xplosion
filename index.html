@@ -1803,7 +1803,7 @@ function followPaceHtml_() {
 
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
 const $ = (id) => document.getElementById(id);
-const APP_VERSION = "499";
+const APP_VERSION = "505";
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
 /* エラーメッセージ(error_msg)を人間語の「原因＋対処」に翻訳する。
@@ -2454,7 +2454,7 @@ function defaultCfg() {
     url: "", urlFreq: 20, urlReplyOn: true, ngWords: "", origProfile: "",
     quoteEnabled: true, quoteSelectMode: "random", quotePostMode: "approve", quoteSingleTarget: "", quoteDailyCap: 3,
     hitCard: true, /* v261: 的中報告への画像カード自動添付(既定ON) */
-    presentOn: true, /* v274: プレゼント企画(PayPay還元)のオンオフ(既定ON=従来どおり)。オフで的中報告の企画誘導・リプ企画を止める */
+    presentOn: false, /* v501: いいね＋コメントの還元企画は廃止。GAS側に残っている処理も、この設定で止める */
     gender: "不問",
     competitors: "", hunterWatch: 0, proactiveFreq: 0, yosouLogic: "compare", notifyEmail: false,
     useHours: true, openTime: "21:00", closeTime: "06:00",
@@ -2489,7 +2489,7 @@ async function loadCfgFor(account) {
   S.activeAccount = account || "_default_";
   if (CFG_CACHE[S.activeAccount]) { CFG = CFG_CACHE[S.activeAccount]; maybeAutoRefill_(); return; }
   const saved = await kvGet("gen_config:" + S.activeAccount, null);
-  const c = Object.assign(defaultCfg(), saved || {});
+  const c = Object.assign(defaultCfg(), saved || {}, { presentOn: false });
   CFG_CACHE[S.activeAccount] = c;
   CFG = c;
   maybeAutoRefill_();
@@ -2717,7 +2717,7 @@ async function bizProfileSyncNow_(sn, force) {
 
 /* ============ AI呼び出し(GAS中継) ============ */
 /* グローバル: GASにアクション+引数を送る(各タブから使える) */
-async function gasFetch_(action, extra) {
+async function gasFetchRaw_(action, extra) {
   /* v361 シーシャ画像投稿など、GAS経由で予約・投稿する時も「考えたアカウント」と送り先を照合する */
   if ((action === "scheduleMixPost" || action === "postMixImage") && extra && extra.screen_name) {
     const bad = genOriginMismatch_(extra.screen_name, [extra.text].concat(Array.isArray(extra.thread) ? extra.thread : []));
@@ -2732,6 +2732,126 @@ async function gasFetch_(action, extra) {
   });
   return await res.json();
 }
+
+/* ================= v500 止まっている理由の吹き出し =================
+   twitterapi.io をオフにしていると動かないボタンが空振りしたとき、押したボタンのそばに
+   「何がオフだから動かないか」と「オンにしますか？」を出す。オンにしたら、押した操作の続きを自動で行う。
+   ・オンにするのは手で押すボタンだけ。これまで止まっていた自動の係は、止めたままにする（勝手に費用がかからないように）
+   ・使い終わったら、画面下の「オフに戻す」で元の状態に戻る */
+const SG_NEED = { greetCandidates: "フォローした人に挨拶", greetDraft: "フォローした人に挨拶", bondList: "仲を深める", nonFollowBack: "フォロー返しの確認", twUser: "ユーザーの投稿の取得", twSearch: "Xの投稿の検索",
+  learnWinningStyle: "自分の勝ちパターンを学習", genreRetweeters: "同じ業種をRTした人の検索", rivalFollowers: "競合フォロワーの検索", buzzReplyScan: "バズってる投稿にリプする", buzzReplyScanOpen: "バズってる投稿にリプする（フォロー外）",
+  competitorAnalysis: "競合の分析", matchFollowsNow: "フォロー獲得の照合", profileScore: "プロフィールの採点", radarSearch: "見込み客の検索", radarResolveCompetitor: "競合の登録", radarCompetitorScan: "競合まわりの見込み客さがし",
+  followerSnapshotNow: "フォロワー数の記録", recordAllFollowersNow: "フォロワー数の記録", quoteScanNow: "引用候補をさがす", urlReplyScanNow: "URLリプの確認" };
+/* twitterapi.io を使う自動の係。吹き出しからオンにしても、この係は止めたままにする */
+const SG_AUTO = ["hunterWatch", "proactiveHunt", "greetWatch", "urlReplyWatch", "quoteWatch", "runFollowbackCheck", "matchFollows", "khPerfHarvest", "recordAllFollowers"];
+const SG_KEY = "xpl_tw_temp_on";
+const SG = { tapAt: 0, el: null, rect: null, asking: null, noAt: 0 };
+document.addEventListener("click", (e) => {
+  const b = e.target && e.target.closest && e.target.closest("button,a,[role=button],select,label");
+  if (!b || b.closest("#sgWrap,#sgBar")) return;
+  SG.tapAt = Date.now(); SG.el = b; SG.rect = b.getBoundingClientRect();
+}, true);
+function sgEmpty_(r) {
+  if (!r || r.error || r.ok === false) return true;
+  const arrs = Object.keys(r).map((k) => r[k]).filter(Array.isArray);
+  return arrs.length > 0 && arrs.every((a) => !a.length);
+}
+async function sgRun_(action, call) {
+  if (!SG_NEED[action]) return call();
+  const tap = SG.tapAt, byUser = Date.now() - tap < 8000;           // 押した直後の操作だけ。画面が裏で読む分では出さない
+  let r = null, err = null;
+  try { r = await call(); } catch (e) { err = e; }
+  const give = () => { if (err) throw err; return r; };
+  if (!byUser || (!err && !sgEmpty_(r)) || SG.noAt === tap) return give();
+  let s = null;
+  try { s = await gasFetchRaw_("xplCostStatus", {}); } catch (e) {}
+  if (!s || s.ok !== true || (!s.twOff && s.twKey !== false)) return give();   // オフが原因ではない → 元のエラーをそのまま出す
+  if (!SG.asking) SG.asking = sgAsk_(action, s).finally(() => { SG.asking = null; });
+  if (await SG.asking) return call();
+  SG.noAt = tap;
+  return { ok: false, error: s.twOff ? "twitterapi.io がオフのため、動かせませんでした。" : "twitterapi.io の鍵が登録されていないため、動かせませんでした。" };
+}
+function sgAsk_(action, s) {
+  return new Promise((done) => {
+    const old = document.getElementById("sgWrap"); if (old) old.remove();
+    const w = document.createElement("div"); w.id = "sgWrap";
+    w.style.cssText = "position:fixed;inset:0;z-index:100001;background:rgba(4,7,16,.62)";
+    const b = document.createElement("div");
+    b.setAttribute("role", "dialog"); b.setAttribute("aria-modal", "true"); b.setAttribute("aria-labelledby", "sgT");
+    b.style.cssText = "position:absolute;box-sizing:border-box;width:min(360px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow:visible;background:#1b2540;border:1.5px solid #38d4f0;border-radius:16px;padding:16px;color:#eaf0ff;box-shadow:0 14px 40px rgba(0,0,0,.55)";
+    const T = (css, text, tag) => { const d = document.createElement(tag || "div"); d.style.cssText = css; d.textContent = text; b.appendChild(d); return d; };
+    const btn = (text, css) => { const x = document.createElement("button"); x.type = "button"; x.textContent = text; x.style.cssText = "width:100%;min-height:46px;border-radius:11px;font-size:14.5px;font-weight:800;margin-top:9px;cursor:pointer;" + css; b.appendChild(x); return x; };
+    const main = "background:#2fbf85;color:#04150d;border:none", sub = "background:transparent;color:#c3cde4;border:1px solid #4a5878";
+    T("font-size:15.5px;font-weight:800;line-height:1.5", "「" + SG_NEED[action] + "」は、いま動きません", "div").id = "sgT";
+    const close = (v) => { document.removeEventListener("keydown", onKey); w.remove(); done(v); };
+    const onKey = (e) => { if (e.key === "Escape" && !busy) close(false); };
+    let busy = false, first;
+    if (s.twOff) {
+      T("font-size:13.5px;line-height:1.75;margin-top:8px;color:#d5def2", "「コストと停止」の画面で、twitterapi.io をオフにしているためです。この機能は、Xの情報を twitterapi.io から読んでいます。");
+      T("font-size:15px;font-weight:800;margin-top:12px", "オンにしますか？");
+      T("font-size:12.5px;line-height:1.7;margin-top:3px;color:#a9b6d3", "使った分だけ twitterapi.io の費用がかかります。止めてある自動の係は、止めたままにします。");
+      const on = first = btn("オンにして続ける", main), no = btn("今回はやめる", sub), msg = T("font-size:12.5px;line-height:1.6;color:#ff9aa8;margin-top:8px;display:none", "");
+      msg.setAttribute("role", "alert");
+      no.onclick = () => close(false);
+      on.onclick = async () => {
+        busy = true; on.disabled = no.disabled = true; on.textContent = "オンにしています…"; msg.style.display = "none";
+        const held = SG_AUTO.filter((n) => (s.disabled || []).indexOf(n) < 0), jobs = {}; held.forEach((n) => { jobs[n] = true; });
+        try {
+          const r = await gasFetchRaw_("xplCostSet", { twOff: false, jobs });
+          if (!r || r.ok !== true || r.twOff) throw new Error((r && r.error) || "切り替わりませんでした");
+          try { localStorage.setItem(SG_KEY, JSON.stringify({ held })); } catch (e) {}
+          close(true); sgBar_(); toast("twitterapi.io をオンにしました。続けます");
+        } catch (e) {
+          busy = false; on.disabled = no.disabled = false; on.textContent = "もう一度試す"; msg.style.display = "block"; msg.textContent = "オンにできませんでした：" + (e.message || "通信エラー"); place();
+        }
+      };
+    } else {
+      T("font-size:13.5px;line-height:1.75;margin-top:8px;color:#d5def2", "twitterapi.io の鍵（TWITTER_API_KEY）が、GAS に登録されていないためです。GAS の「プロジェクトの設定」にある「スクリプト プロパティ」に登録すると動きます。");
+      first = btn("閉じる", sub); first.onclick = () => close(false);
+    }
+    w.onclick = (e) => { if (e.target === w && !busy) close(false); };
+    const tail = document.createElement("div"); tail.style.cssText = "position:absolute;width:16px;height:16px;background:#1b2540;transform:rotate(45deg)"; b.appendChild(tail);
+    w.appendChild(b); document.body.appendChild(w);
+    /* 押したボタンの下（入らなければ上）に出し、しっぽをボタンに向ける。ボタンが画面に無いときは中央 */
+    const place = () => {
+      const vw = innerWidth, vh = innerHeight, bw = b.offsetWidth, bh = b.offsetHeight;
+      const r = SG.el && SG.el.isConnected ? SG.el.getBoundingClientRect() : SG.rect;
+      const seen = r && r.width && r.bottom > 0 && r.top < vh, cx = seen ? r.left + Math.min(r.width / 2, 120) : vw / 2;
+      const left = Math.max(12, Math.min(vw - bw - 12, cx - bw / 2)); b.style.left = left + "px";
+      const below = seen && r.bottom + 14 + bh <= vh - 12, above = seen && !below && r.top - 14 - bh >= 12;
+      b.style.top = (below ? r.bottom + 14 : above ? r.top - 14 - bh : Math.max(12, (vh - bh) / 2)) + "px";
+      tail.style.display = below || above ? "block" : "none";
+      tail.style.left = Math.max(18, Math.min(bw - 34, cx - left - 8)) + "px";
+      const L = "1.5px solid #38d4f0";
+      tail.style.top = below ? "-9.5px" : "auto"; tail.style.bottom = above ? "-9.5px" : "auto";
+      tail.style.borderLeft = tail.style.borderTop = below ? L : "none"; tail.style.borderRight = tail.style.borderBottom = above ? L : "none";
+    };
+    place(); document.addEventListener("keydown", onKey); first.focus({ preventScroll: true });
+  });
+}
+/* 吹き出しからオンにしている間だけ、画面の下に出す帯 */
+function sgBar_() {
+  let o = null; try { o = JSON.parse(localStorage.getItem(SG_KEY) || "null"); } catch (e) {}
+  const old = document.getElementById("sgBar"); if (old) old.remove();
+  if (!o) return;
+  const d = document.createElement("div"); d.id = "sgBar";
+  d.style.cssText = "position:fixed;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:99990;max-width:440px;margin:0 auto;display:flex;align-items:center;gap:10px;background:#1b2540;border:1px solid #2fbf85;border-radius:12px;padding:9px 12px;color:#eaf0ff;font-size:13px;line-height:1.5;box-shadow:0 8px 24px rgba(0,0,0,.45)";
+  const t = document.createElement("div"); t.style.cssText = "flex:1"; t.textContent = "twitterapi.io がオンです。使い終わったら戻せます。";
+  const b = document.createElement("button"); b.type = "button"; b.textContent = "オフに戻す"; b.style.cssText = "min-height:40px;padding:0 14px;border-radius:9px;border:none;background:#38d4f0;color:#04121a;font-weight:800;font-size:13px;cursor:pointer;white-space:nowrap";
+  b.onclick = async () => {
+    b.disabled = true; b.textContent = "戻しています…";
+    const jobs = {}; (o.held || []).forEach((n) => { jobs[n] = false; });
+    try {
+      const r = await gasFetchRaw_("xplCostSet", { twOff: true, jobs });
+      if (!r || r.ok !== true || !r.twOff) throw new Error((r && r.error) || "切り替わりませんでした");
+      try { localStorage.removeItem(SG_KEY); } catch (e) {}
+      d.remove(); toast("twitterapi.io をオフに戻しました");
+    } catch (e) { b.disabled = false; b.textContent = "オフに戻す"; toast("オフに戻せませんでした：" + (e.message || "通信エラー"), "err"); }
+  };
+  d.appendChild(t); d.appendChild(b); document.body.appendChild(d);
+}
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", sgBar_); else sgBar_();
+async function gasFetch_(action, extra) { return sgRun_(action, () => gasFetchRaw_(action, extra)); }
 
 /* v270 フロント→Supabase Edge直結(GASのfetch枠を一切使わない)。
    失敗時は呼び出し側でGAS経由に自動フォールバックする */
@@ -2748,6 +2868,57 @@ async function edgeFetch_(action, extra) {
   return j;
 }
 
+/* ================= v503 オート企画（クライアント管理の中） =================
+   20時に募集 → 毎日1本、文を変えて募集 → 金曜12時に最後のお知らせ → 金曜20時に締切。選ぶのと送るのは自分で行う */
+function kikakuImage_() {
+  const c = document.createElement("canvas"); c.width = 1200; c.height = 675; const x = c.getContext("2d");
+  const g = x.createRadialGradient(600, 300, 40, 600, 300, 760); g.addColorStop(0, "#fff7c2"); g.addColorStop(.3, "#ffd21f"); g.addColorStop(1, "#e8590c"); x.fillStyle = g; x.fillRect(0, 0, 1200, 675);
+  x.fillStyle = "rgba(200,40,10,.34)"; for (let i = 0; i < 36; i += 2) { const a = i * Math.PI / 18, b = (i + 1) * Math.PI / 18; x.beginPath(); x.moveTo(600, 300); x.lineTo(600 + 1400 * Math.cos(a), 300 + 1400 * Math.sin(a)); x.lineTo(600 + 1400 * Math.cos(b), 300 + 1400 * Math.sin(b)); x.fill(); }
+  const t = (s, y, z, f) => { x.font = "900 " + z + "px 'Hiragino Sans','Hiragino Kaku Gothic ProN','Noto Sans CJK JP','Yu Gothic',sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.lineJoin = "round"; [[.26, "#000"], [.17, "#fff"], [.08, "#000"]].forEach(([k, col]) => { x.lineWidth = z * k; x.strokeStyle = col; x.strokeText(s, 600, y, 1120); }); x.fillStyle = f; x.fillText(s, 600, y, 1120); };
+  t("PayPay", 92, 84, "#fff"); t("2,000円分", 262, 226, "#ffe600"); t("毎週1名に送ります", 440, 92, "#fff");
+  x.fillStyle = "#111"; x.fillRect(0, 540, 1200, 135); x.fillStyle = "#ffe600"; x.font = "900 60px 'Hiragino Sans','Hiragino Kaku Gothic ProN','Noto Sans CJK JP','Yu Gothic',sans-serif"; x.fillText("フォロー＋リポストで参加　金曜20時に発表", 600, 608, 1130);
+  return c.toDataURL("image/jpeg", .88);
+}
+/* クライアント管理のオート一覧に出す1行。ほかのオートと同じ見た目・同じ操作 */
+function kikakuRow_(screen) {
+  const sn = String(screen || "").replace(/^@/, "");
+  const wrap = document.createElement("div"); wrap.className = "kk-row"; wrap.style.cssText = "margin-top:8px;padding-top:8px;border-top:1px solid var(--border)";
+  const top = document.createElement("div"); top.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:10px";
+  const lbl = document.createElement("div"); lbl.style.cssText = "font-size:12.5px;line-height:1.5";
+  lbl.innerHTML = 'オート企画（毎日募集・金曜に締切）<br><span class="muted" style="font-size:12.5px">フォロー＋リポストで参加、PayPay 2,000円分を1名に。毎日1本、文を変えて募集し、金曜20時に締め切ります。選ぶのと送るのは、ご自身でお願いします</span>';
+  const sw = document.createElement("button"); sw.type = "button"; sw.disabled = true; sw.setAttribute("aria-label", "オート企画の入切");
+  const stat = document.createElement("div"); stat.className = "desc"; stat.style.cssText = "margin-top:8px;font-size:12.5px"; stat.textContent = "読み込んでいます…";
+  let s = null;
+  const paint = () => {
+    sw.textContent = s && s.on ? "ON" : "OFF"; sw.style.cssText = toggleCss_(!!(s && s.on)) + ";flex-shrink:0"; if (!s) return;
+    const c = s.cur, live = c && c.status === "open" && !c.closed;
+    if (live) { const d = new Date(c.endAt); stat.textContent = "受付中です。締切は" + (d.getMonth() + 1) + "/" + d.getDate() + " " + d.getHours() + "時" + (s.on ? "。次の回は土曜20時から" : "。この回で終わります"); }
+    else stat.textContent = s.on ? "動いています。次の20時から募集が始まります（金曜は土曜20時から）" : "止まっています";
+  };
+  paint(); top.appendChild(lbl); top.appendChild(sw); wrap.appendChild(top); wrap.appendChild(stat);
+  edgeFetch_("kikakuGet", { screen_name: sn }).then((r) => { s = r; sw.disabled = false; paint(); }).catch((e) => { stat.textContent = /unknown|実行できない/.test(e.message || "") ? "worker を v110 に差し替えると使えます" : "読み込めませんでした：" + (e.message || "通信エラー"); });
+  sw.onclick = async () => {
+    const on = !s.on;
+    if (on && !confirm("@" + sn + " から毎日、企画の募集を投稿します。毎週1名に2,000円の送金が必要です。はじめますか？")) return;
+    sw.disabled = true;
+    try { s = await edgeFetch_("kikakuSet", Object.assign({ screen_name: sn, on }, on ? { img: kikakuImage_() } : {})); toast(on ? "企画をはじめました" : (s.cur && !s.cur.closed ? "次の回から止めます。受付中の回は締切まで出ます" : "企画を止めました")); }
+    catch (e) { toast("切り替えられませんでした：" + (e.message || "通信エラー"), "err"); }
+    sw.disabled = false; paint();
+  };
+  const b = document.createElement("button"); b.type = "button"; b.className = "mini"; b.textContent = "投稿内容のサンプルを見る";
+  b.style.cssText = "width:100%;margin-top:6px;padding:7px;border-radius:8px;border:1px solid var(--border);background:transparent;color:var(--accent2);font-size:12.5px;font-weight:700;cursor:pointer";
+  const o = document.createElement("div");
+  b.onclick = () => {
+    if (o.firstChild) { o.innerHTML = ""; b.textContent = "投稿内容のサンプルを見る"; return; }
+    b.textContent = "サンプルを閉じる";
+    const im = document.createElement("img"); im.src = kikakuImage_(); im.alt = "募集の画像"; im.style.cssText = "display:block;width:100%;max-width:420px;border-radius:10px;margin-top:8px"; o.appendChild(im);
+    [["募集（画像つき・20時）", "2,000円分のPayPayを1名に送ります。\n\n@" + sn + " をフォロー\nこの投稿をリポスト\n\nこの2つだけ。金曜20時に締め切って、1名を選びます。"], ["毎日の募集（文は毎日変わります）", "コメントは無しで大丈夫です。\n下の投稿をリポストした人から選びます。"], ["金曜12時", "今夜20時で締め切ります。\n下の投稿をリポストした人の中から、1名に送ります。"], ["金曜20時", "締め切りました。\nこの中から1名を選んで、このアカウントからDMを送ります。"]].forEach(([t, x]) => {
+      const d = document.createElement("div"); d.style.cssText = "margin-top:8px;padding:10px;border:1px solid var(--border);border-radius:9px;font-size:12.5px;line-height:1.65;white-space:pre-wrap";
+      const h = document.createElement("div"); h.style.cssText = "font-weight:800;color:var(--accent2);margin-bottom:3px"; h.textContent = t; d.appendChild(h); d.appendChild(document.createTextNode(x)); o.appendChild(d);
+    });
+  };
+  wrap.appendChild(b); wrap.appendChild(o); return wrap;
+}
 async function callAI(prompt, useSearch, model, wantUrls, forAccount) {
   /* v361 呼んだ瞬間のアカウントに固定する（以降は CFG / S を読まない＝途中で切り替わっても混ざらない） */
   const gAcct = String(forAccount || (typeof S === "object" && S.activeAccount) || "_default_");
@@ -2882,14 +3053,14 @@ async function enter() {
   await kvPreloadCfg_();                 /* v357 生成設定はここで全アカ分まとめて1回だけ読む */
   bizProfilesLoad_();                    /* v357 ジャンル分けプロフィールも1回だけ最新化（待たない） */
   const legacy = await kvGet("gen_config", null);
-  if (legacy) { CFG_CACHE["_default_"] = Object.assign(defaultCfg(), legacy); }
+  if (legacy) { CFG_CACHE["_default_"] = Object.assign(defaultCfg(), legacy, { presentOn: false }); }
   await loadCfgFor("_default_");
   await loadClients();
   /* 全アクティブアカウントの設定を先読みキャッシュ(切替を即座に) */
   for (const c of S.clients.filter((x)=>x.status==="active")) {
     if (!CFG_CACHE[c.screen_name]) {
       const saved = await kvGet("gen_config:" + c.screen_name, null);
-      CFG_CACHE[c.screen_name] = Object.assign(defaultCfg(), saved || {});
+      CFG_CACHE[c.screen_name] = Object.assign(defaultCfg(), saved || {}, { presentOn: false });
     }
   }
   renderTop(); renderNav(); showTab(S.tab);
@@ -4440,23 +4611,12 @@ BUILDERS.settings = (el) => {
       });
     };
     paintS();
-    /* v274 プレゼント企画(PayPay還元)のオンオフ。オフ時: 的中報告の企画誘導・リプ欄の企画詳細・LINEの企画文言を全部止める(締めの一言は毎回付く) */
-    fld(el, "プレゼント企画（PayPay還元）");
-    const pnote = document.createElement("p"); pnote.className = "desc"; pnote.style.margin = "0 0 8px";
-    pnote.innerHTML = "オンのとき、的中報告に還元フックを付け、リプ欄にPayPay企画の詳細を自動投稿する。<b>オフにすると企画の文言・リプ投稿をすべて止めて、的中報告だけをクリーンに出す</b>(勢いのある締めの一言は毎回付く)。";
-    el.appendChild(pnote);
-    const seg3 = document.createElement("div"); seg3.style.cssText = "display:flex;gap:6px"; el.appendChild(seg3);
-    const paintP = () => {
-      seg3.innerHTML = "";
-      [[true, "企画オン"], [false, "企画オフ"]].forEach(([v, label]) => {
-        const b = document.createElement("button"); b.textContent = label;
-        const on = ((CFG.presentOn !== false) === v);
-        b.style.cssText = "flex:1;padding:9px 3px;border-radius:9px;border:none;font-weight:800;font-size:12.5px;cursor:pointer;" + (on ? "background:linear-gradient(135deg,#38d4f0,#3DFFA8);color:#002" : "background:rgba(255,255,255,.08);color:#94a3b8");
-        b.onclick = () => { CFG.presentOn = v; save(); paintP(); if (typeof toast === "function") toast(v ? "プレゼント企画オン" : "プレゼント企画オフ", "ok"); };
-        seg3.appendChild(b);
-      });
-    };
-    paintP();
+    /* v503 企画は「クライアント管理」のオート一覧へ移しました。前の「いいね＋コメント」の還元企画は廃止 */
+    fld(el, "この人の役");
+    const rlIn = document.createElement("input"); rlIn.placeholder = "例：予想歴13年の競艇予想師"; rlIn.maxLength = 60;
+    if (!CFG.roleLine && String(S.activeAccount).toLowerCase() === "arisa1996kyotei") CFG.roleLine = "予想歴13年の競艇予想師";
+    rlIn.value = CFG.roleLine || ""; rlIn.oninput = () => { CFG.roleLine = rlIn.value.trim(); save(); }; el.appendChild(rlIn);
+    const rlNote = document.createElement("p"); rlNote.className = "desc"; rlNote.style.margin = "6px 0 0"; rlNote.textContent = "自動投稿の文章を、いつも同じこの人の目線で書きます。"; el.appendChild(rlNote);
   })();
 
   /* 競合アカウント(バズミラー・リプハンター・レーダーで使う相手) — タグ式で1個ずつ追加/で削除 */
@@ -8930,6 +9090,7 @@ BUILDERS.calendar = (el) => {
 
   /* GAS呼び出し(引数付き) */
   async function fetchYahooArg(action, extra) {
+    if (SG_NEED[action]) return gasFetch_(action, extra);   // v500 オフが原因なら吹き出しで知らせる
     const { data: sess } = await sb.auth.getSession();
     if (!sess.session) throw new Error("ログインの有効期限が切れました。ページを再読み込みしてください。");
     const res = await fetch(GAS_URL, {
@@ -10973,6 +11134,7 @@ BUILDERS.clients = (el) => {
       })(c.screen_name);
       /* 競艇業種のみ: 予想 */
       if (/競艇|ボートレース|ボート/.test(biz)) {
+        d.appendChild(kikakuRow_(c.screen_name));   // v503 毎日募集・金曜に締切の企画
         d.appendChild(autoFeatureRow(c.screen_name, "weekly", "オート実績・週まとめ", "日曜の夜に、直近7日の予想実績(的中率・回収率・ベスト配当)を“本物の数字だけ”でまとめて投稿。フォローする理由=信用を作る。実績が薄い週は投稿しない(捏造しない)", "linear-gradient(135deg,#00e5ff,#3DFFA8)", true));
         d.appendChild(autoFeatureRow(c.screen_name, "yosou", "オート無料予想(人気順)", "毎日、締切が近いレースを人気順ロジックで自動予想して締切15分前に投稿", "linear-gradient(135deg,#00e5ff,#a855f7)"));
         d.appendChild(autoFeatureRow(c.screen_name, "yosou_score", "オート無料予想(直前スコア)", "締切直前の展示・ST・気象でスコアリングして本命6点を厳選し締切15分前に投稿。人気順と両方ONにすれば成績比較できる", "linear-gradient(135deg,#00e5ff,#22c55e)"));
@@ -16390,6 +16552,7 @@ BUILDERS.talk = (el) => TALK.build(el);
           "Supabase側は戻せませんでした", "GAS側は戻せませんでした"),
         (r) => "再開しました：" + (r.sup ? "Supabase " + ((r.sup && r.sup.resumed) || 0) + "件" : "") + (r.sup && r.gas ? "　" : "") + (r.gas ? "GAS すべて" : ""));
       };
+      const sgHeld = () => { const o = {}; try { ((JSON.parse(localStorage.getItem(SG_KEY) || "null") || {}).held || []).forEach((n) => { o[n] = false; }); } catch (e) {} return o; };   // v500 吹き出しからオンにしたとき止めた係は、ここで切り替えたら元に戻す
       const doTw = (on) => act("twitterapi.io の切り替え", () => {
         if (sqlOk()) {
           const tw = st.flags.twitterapi || {};
@@ -16406,7 +16569,7 @@ BUILDERS.talk = (el) => TALK.build(el);
         if (gasOk()) st.gas.twOff = !on;
       }, () => bothSides(
         sqlOk() ? () => rpc("xpl_twitterapi_set", on ? { p_on: true } : { p_on: false, p_jobids: Array.from(st.tagSel || []) }) : null,
-        gasOk() ? () => gasCall("xplCostSet", { twOff: !on }) : null,
+        gasOk() ? () => gasCall("xplCostSet", { twOff: !on, jobs: sgHeld() }).then((r) => { try { localStorage.removeItem(SG_KEY); sgBar_(); } catch (e) {} return r; }) : null,
         "Supabase側が切り替わりませんでした", "GAS側が切り替わりませんでした"),
       (r) => (on ? "twitterapi.io をオンに戻しました" : "twitterapi.io をオフにしました") + "：" + (r.sup ? "Supabase " + ((r.sup && (on ? r.sup.resumed : r.sup.stopped)) || 0) + "件" : "") + (r.sup && r.gas ? "　" : "") + (r.gas ? "GAS すべて" : ""));
 
@@ -16621,6 +16784,34 @@ BUILDERS.talk = (el) => TALK.build(el);
         }
         return { r, line: side, mid, meta };
       };
+      /* v500 似た係を1行にまとめる。タップで中を開く。o.toggle があれば、まとめて入り切りするスイッチを付ける */
+      const SUP_GROUPS = [
+        ["post", "投稿に必要な係", "予約の投稿・無料予想・的中の確定・Talk。ここは動かしたままにしてください。", (n) => /^(edge-|settle|talk-|auto)/i.test(n)],
+        ["insta", "Instagram の係", "記事づくりと、その掃除です。Instagram を使っている間は動かしたままで大丈夫です。", (n) => /^(journal|insta|ig-)/i.test(n)],
+        ["buzz", "バズ投稿の研究（裏バズ解剖）", "バズっている投稿を集めて分解する係を、1つにまとめました。止めていても、投稿は止まりません。動かすと、twitterapi.io の費用がかかる見込みです。", (n, f) => /^buzz/i.test(n) || /buzz-engine/i.test(f)],
+        ["etc", "掃除・記録・そのほか", "古いデータの掃除や、記録の取り直しです。", () => true],
+      ];
+      const GAS_GROUPS = [
+        ["keep", "投稿に必要な係", "投稿・文章づくり・見張りです。動かしたままにしてください。"],
+        ["check", "使っている人だけ必要な係", "URLの自動リプと、引用ポストです。使っていなければ止めて大丈夫です。"],
+        ["stop", "投稿に関係ない係", "見込み客さがしや、フォロワーの記録などです。止めても投稿は変わりません。"],
+      ];
+      const groupRow = (key, title, desc, on, all, sw) => {
+        const k = "grp:" + key, open = st.open.has(k);
+        const g = mk("div", "border:1px solid var(--border);border-radius:12px;margin-top:9px;padding:0 12px", "", boxL); g.className = "cs-grp"; g.setAttribute("data-grp", key);
+        const top = mk("div", "display:flex;align-items:center;gap:10px;padding:11px 0", "", g);
+        const b = mk("button", "flex:1;min-width:0;min-height:44px;background:none;border:none;padding:0;text-align:left;color:inherit;font-family:inherit;cursor:pointer;display:flex;align-items:center;gap:10px;touch-action:manipulation", "", top);
+        b.type = "button"; b.className = "cs-grp-btn"; b.setAttribute("aria-expanded", open ? "true" : "false");
+        const ic = mk("span", "flex-shrink:0;width:16px;height:16px;color:var(--accent2);transition:transform .15s;transform:rotate(" + (open ? 90 : 0) + "deg)", "", b);
+        ic.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
+        const tx = mk("span", "flex:1;min-width:0", "", b);
+        mk("span", "display:block;font-size:14px;font-weight:800;line-height:1.5", title, tx);
+        mk("span", "display:block;font-size:12px;line-height:1.5;color:" + (on ? "var(--ok)" : "var(--muted)"), all + "件：" + (on === all ? "全部動いています" : on ? on + "件が動いています" : "全部止まっています"), tx).className = "cs-grp-state";
+        b.onclick = () => { if (st.open.has(k)) st.open.delete(k); else st.open.add(k); renderList(); };
+        if (sw) { const x = swBtn(top, on > 0, sw.disabled, title + (on > 0 ? "をまとめて止める" : "をまとめて動かす"), "cs-grp-sw"); x.onclick = () => sw.run(on === 0); }
+        mk("div", "font-size:12.5px;color:var(--muted);line-height:1.7;padding-bottom:11px;margin-top:-4px", desc, g);
+        return open ? g : null;
+      };
       function renderList() {
         while (boxL.children.length > 2) boxL.removeChild(boxL.lastChild);
         const sOk = sqlOk(), gOk = gasOk();
@@ -16663,10 +16854,9 @@ BUILDERS.talk = (el) => TALK.build(el);
           mk("div", "font-size:13px;color:var(--muted)", "自動実行はありません。", boxL);
         } else {
           let shown = 0;
-          sRows.forEach((x) => {
-            if (!pass(x.on, x.tw)) return; shown++;
+          const drawSup = (x, box) => {
             const j = x.j, q = supQ[j.jobid], pend = !!(q && q.run);
-            const o = listRow(boxL, { cls: "cs-job", key: String(j.jobid), name: j.jobname || ("job " + j.jobid), on: x.on, verdict: x.role.verdict, twChip: x.tw ? { text: "twitterapi.io", strong: true } : null, twCls: "cs-suptw",
+            const o = listRow(box, { cls: "cs-job", key: String(j.jobid), name: j.jobname || ("job " + j.jobid), on: x.on, verdict: x.role.verdict, twChip: x.tw ? { text: "twitterapi.io", strong: true } : null, twCls: "cs-suptw",
               what: x.role.what, guess: x.role.guess && x.role.what, unknown: x.role.unknown, why: x.role.why || "",
               fnNote: x.role.unknown ? ("動かしている処理：" + (j.fn || "不明") + (j.act ? "（" + j.act + "）" : "")) : "",
               moreNote: "動かしている処理：" + (j.fn || "不明") + (j.act ? "（" + j.act + "）" : "") + "。" });
@@ -16684,6 +16874,17 @@ BUILDERS.talk = (el) => TALK.build(el);
             mk("span", "", "tw", tw);
             const s2 = swBtn(o.line, x.on, st.busy || supKilled(), (j.jobname || "") + (x.on ? "を止める" : "を動かす"), "cs-sw");
             s2.onclick = () => toggleSup(j, s2);
+          };
+          const left = sRows.slice();
+          SUP_GROUPS.forEach(([key, title, desc, hit]) => {
+            const mine = []; for (let i = left.length - 1; i >= 0; i--) if (hit(String(left[i].j.jobname || ""), String(left[i].j.fn || ""))) mine.unshift(left.splice(i, 1)[0]);
+            const vis = mine.filter((x) => pass(x.on, x.tw)); if (!vis.length) return; shown += vis.length;
+            const sw = key === "buzz" ? { disabled: st.busy || supKilled(), run: (want) => {
+              if (want && supTwOff()) { toast("先に、上の twitterapi.io をオンにしてください。オフのままでは、この係は中身が動きません", "err"); return; }
+              mine.forEach((x) => { if (!!x.j.active !== want) toggleSup(x.j, null); });
+            } } : null;
+            const box = groupRow("sup-" + key, title, desc, mine.filter((x) => x.on).length, mine.length, sw);
+            if (box) vis.forEach((x) => drawSup(x, box));
           });
           if (!shown) mk("div", "font-size:12.5px;color:var(--muted);padding:8px 0", "この条件に合うものはありません。", boxL);
           mk("div", "font-size:12px;color:var(--muted);margin-top:8px;line-height:1.7", "右端の「tw」は、twitterapi.io を使っていそうな自動実行の印です（名前からの推測。ちがっていたら付け外ししてください。オフの間は変えられません）。", boxL);
@@ -16700,10 +16901,10 @@ BUILDERS.talk = (el) => TALK.build(el);
           mk("div", "font-size:12.5px;color:var(--muted);line-height:1.7", "今日（日本時間の16時区切り）のGASの通信：" + u.total.toLocaleString("ja-JP") + "回（1日の上限 20,000回の " + (pct < 10 ? pct.toFixed(1) : Math.round(pct)) + "%）／ うち twitterapi.io " + (((st.gas.tw && st.gas.tw.total) || 0)).toLocaleString("ja-JP") + "回", boxL).className = "cs-gastotal";
         }
         let gshown = 0;
-        gRows.forEach((x) => {
+        const gVis = (x) => gOk ? pass(x.on, !!x.g.tw) : (F === "all" || (F === "tw" && !!x.g.tw));
+        const drawGas = (x, box) => {
           const g = x.g;
-          if (gOk && !pass(x.on, !!g.tw)) return; if (!gOk && F !== "all" && !(F === "tw" && g.tw)) return; gshown++;
-          const o = listRow(boxL, { cls: "cs-gasjob", key: g.name, name: g.name, on: x.on, verdict: g.verdict, twChip: g.tw ? { text: g.tw === true ? "twitterapi.io" : "twitterapi.io（ときどき）", strong: g.tw === true } : null, twCls: "cs-gastw",
+          const o = listRow(box, { cls: "cs-gasjob", key: g.name, name: g.name, on: x.on, verdict: g.verdict, twChip: g.tw ? { text: g.tw === true ? "twitterapi.io" : "twitterapi.io（ときどき）", strong: g.tw === true } : null, twCls: "cs-gastw",
             what: g.what, why: g.why, fnNote: g.inner ? "autoEnqueue の中で動く作業（独立したトリガーはありません）" : "" });
           mk("span", "", g.when + (gOk ? "　" : ""), o.meta);
           if (gOk) {
@@ -16715,6 +16916,11 @@ BUILDERS.talk = (el) => TALK.build(el);
             const s2 = swBtn(o.line, !gasDis(g.name), st.busy || gasKilled(), g.name + (gasDis(g.name) ? "を動かす" : "を止める"), "cs-gsw");
             s2.onclick = () => toggleGas(g.name, s2);
           }
+        };
+        GAS_GROUPS.forEach(([key, title, desc]) => {
+          const mine = gRows.filter((x) => x.g.verdict === key), vis = mine.filter(gVis); if (!vis.length) return; gshown += vis.length;
+          const box = groupRow("gas-" + key, title, desc, mine.filter((x) => x.on).length, mine.length, null);
+          if (box) vis.forEach((x) => drawGas(x, box));
         });
         if (!gshown) mk("div", "font-size:12.5px;color:var(--muted);padding:8px 0", "この条件に合うものはありません。", boxL);
         mk("div", "font-size:12.5px;color:var(--muted);margin-top:10px;line-height:1.7", "GAS で止めた係は、GAS の「DISABLED_JOBS」という設定に名前が入ります。GAS側のトリガーは消えないので、setupTriggers を実行しても止めた状態のままです。「まとめて止める」で止まるのは、見込み客探し・フォロワー記録・フォロバ確認などの「投稿に関係しない係」だけで、投稿・文章づくり・見張り・的中報告は止まりません。", boxL);
