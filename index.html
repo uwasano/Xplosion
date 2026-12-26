@@ -1484,7 +1484,7 @@ window.openNoteStudio = function () {
 };
 /* ===== フォローペース管理: 1時間あたりのフォロー数を記録してロックリスクを表示 ===== */
 /* 挨拶をスワイプで1人ずつ捌く(右=次へ/左=スキップ、各案を送信) */
-async function openGreetSwipe(cands, screen) {
+async function openGreetSwipe(cands, screen, gs) {
   const today = new Date().toISOString().slice(0, 10);
   let idx = 0, busy = false;
   /* 端末側でも挨拶済みを記録(サーバー書き込みが万一落ちても二度と出さない保険) */
@@ -1518,7 +1518,13 @@ async function openGreetSwipe(cands, screen) {
   const stack = document.createElement("div"); stack.style.cssText = "position:relative;width:100%;max-width:440px;height:62vh";
   const hint = document.createElement("div"); hint.style.cssText = "color:var(--muted);font-size:13px;margin-top:16px;text-align:center;line-height:1.7";
   hint.innerHTML = "\u2190 \u5de6\u30b9\u30ef\u30a4\u30d7\u3067<b style='color:#7fd4ff'>\u30b9\u30ad\u30c3\u30d7</b> \uff0f \u53f3\u30b9\u30ef\u30a4\u30d7\u3067<b style='color:#3DFFA8'>\u6328\u62f6\u3092\u9001\u4fe1</b> \u2192<br>\u307e\u305f\u306f\u4e0b\u306e\u6328\u62f6\u6848\u3092\u76f4\u63a5\u30bf\u30c3\u30d7";
-  overlay.appendChild(closeBtn); overlay.appendChild(backBtn); overlay.appendChild(counter); overlay.appendChild(stack); overlay.appendChild(hint);
+  overlay.appendChild(closeBtn); overlay.appendChild(backBtn); overlay.appendChild(counter);
+  if (gs && gs.yes && gs.no) {
+    const p = (o) => o.n ? o.n + "人中" + o.y + "人（" + Math.round(o.y / o.n * 100) + "%）" : "まだ記録なし", d = document.createElement("div");
+    d.style.cssText = "font-size:12.5px;line-height:1.7;color:#d5def2;text-align:center;margin:-4px 0 12px";
+    d.textContent = "フォローが返った人\n「フォローしました」入り " + p(gs.yes) + "\n無し " + p(gs.no); d.style.whiteSpace = "pre-line"; overlay.appendChild(d); stack.style.height = "54vh";
+  }
+  overlay.appendChild(stack); overlay.appendChild(hint);
   document.body.appendChild(overlay);
 
   const sentCount = () => { let sm = {}; try { sm = JSON.parse(localStorage.getItem("xpl_greet_sent_" + screen) || "{}"); } catch (e) {} return sm[today] || 0; };
@@ -1623,7 +1629,7 @@ async function openGreetSwipe(cands, screen) {
     card.innerHTML = html;
     const ideas = (r.ideas || []).filter(Boolean);
     const target = { tweet_id: r.latestId, tweet_url: r.latestUrl, screen_name: screen, author_handle: name, target: name };
-    const labels = ["おすすめ（右スワイプで送る文）", "もう1つの案"];
+    const labels = (r.kinds || []).map((k, i) => (k === "funny1" ? "あるある" : "ひとひねり") + (i ? "" : "（右スワイプで送る文）"));
     ideas.slice(0, 3).forEach(function (idea, i) {
       const b = document.createElement("button"); b.className = "mini cyan";
       b.style.cssText = "display:block;width:100%;text-align:left;white-space:normal;line-height:1.55;margin-top:8px;padding:11px;font-size:13px;position:relative;z-index:2";
@@ -1655,7 +1661,7 @@ async function openGreetSwipe(cands, screen) {
 /* v506 フォローした人に挨拶。押したらすぐ全画面を開き、1人ずつ用意する（前は、全員分ができるまで画面の一番下で待たせていた）
    相手の一覧＝フォローしていて、まだフォローが返っていない人。投稿は GAS、文章は worker（greetWrite） */
 let _grBusy = false;
-function grErr_(e) { const m = String((e && e.message) || e || ""); return /unknown action|フロントから実行/i.test(m) ? "worker を v116 に差し替えると使えます。" : (m || "通信に失敗しました。"); }
+function grErr_(e) { const m = String((e && e.message) || e || ""); return /unknown action|フロントから実行/i.test(m) ? "worker を v118 に差し替えると使えます。" : (m || "通信に失敗しました。"); }
 async function grDraft_(c, screen, avoid) {
   if (!c.tw) {
     const t = await gasFetchRaw_("twUser", { userName: c.userName });
@@ -1665,7 +1671,7 @@ async function grDraft_(c, screen, avoid) {
   if (!c.tw.length) return { skip: "最近の投稿がない" };
   let r; try { r = await edgeFetch_("greetWrite", { screen_name: screen, user: c.userName, name: c.name || "", bio: c.description || "", tweets: c.tw.map((x) => ({ id: String(x.id), text: x.text, ageH: x.ageH || 0 })), avoid: avoid || [] }); } catch (e) { return { error: grErr_(e) }; }
   if (r.skip) return { skip: r.skip };
-  return { who: r.who, ideas: r.ideas, latestTweet: r.text, latestId: r.id, latestUrl: "https://x.com/" + c.userName + "/status/" + r.id };
+  return { who: r.who, ideas: r.ideas, kinds: r.kinds || [], latestTweet: r.text, latestId: r.id, latestUrl: "https://x.com/" + c.userName + "/status/" + r.id };
 }
 async function openFollowGreeting(out, sel) {
   const screen = String(sel || ((typeof S !== "undefined" && S.activeAccount) || "")).replace(/^@/, "").trim();
@@ -1680,16 +1686,17 @@ async function openFollowGreeting(out, sel) {
   say("挨拶する人を探しています", "@" + screen + " がフォローしていて、まだフォローが返っていない人を調べています。20秒ほどかかります。");
   try {
     /* 一覧は6時間使い回す（開くたびに費用をかけない） */
-    const K = "xpl_gr_list_" + screen.toLowerCase(); let list = null;
+    const K = "xpl_gr_list_" + screen.toLowerCase(); let list = null, all = null;
     try { const c = JSON.parse(localStorage.getItem(K) || "null"); if (c && Date.now() - c.at < 6 * 3600e3 && c.list.length) list = c.list; } catch (e) {}
     if (!list) {
       let r; SG.label = "フォローした人に挨拶"; try { r = await gasFetch_("nonFollowBack", { userName: screen }); } finally { SG.label = ""; }
       if (!open) return;
       if (!r || (r.error && !(r.candidates || []).length)) { say("一覧を取れませんでした", (r && r.error) || "通信に失敗しました。もう一度押してください。"); return; }
       list = (r.candidates || []).filter((u) => u.userName && !u.isAutomated).slice(0, 300).map((u) => ({ userName: u.userName, name: u.name || "", description: u.description || "", followers: u.followers || 0 }));
+      if (!r.warning) all = (r.candidates || []).map((u) => u.userName).filter(Boolean);   // v507 前に挨拶した人の結果を照らすため（取り切れなかった日は使わない）
       try { localStorage.setItem(K, JSON.stringify({ at: Date.now(), list })); } catch (e) {}
     }
-    let f; try { f = await edgeFetch_("greetFilter", { screen_name: screen, names: list.map((u) => u.userName) }); } catch (e) { if (open) say("まだ使えません", grErr_(e)); return; }
+    let f; try { f = await edgeFetch_("greetFilter", { screen_name: screen, names: list.map((u) => u.userName), all: all || [] }); } catch (e) { if (open) say("まだ使えません", grErr_(e)); return; }
     if (!open) return;
     if (f.ok === false) { say("調べられませんでした", f.error); return; }
     const ok = new Set(f.names || []), cands = list.filter((u) => ok.has(u.userName.toLowerCase())).slice(0, 40);
@@ -1699,7 +1706,8 @@ async function openFollowGreeting(out, sel) {
       rb.onclick = async () => { rb.disabled = true; rb.textContent = "戻しています…"; try { const r = await gasFetchRaw_("resetGreetSkips", { screen_name: screen }); if (!r || !r.ok) throw new Error((r && r.error) || "通信エラー"); end(); openFollowGreeting(out, screen); } catch (e) { rb.disabled = false; rb.textContent = "戻せませんでした。もう一度押してください"; } };
       return;
     }
-    end(); openGreetSwipe(cands, screen);
+    const gs = f.stats || {};
+    end(); openGreetSwipe(cands, screen, gs);
   } catch (e) { if (open) say("うまく動きませんでした", grErr_(e)); }
   finally { _grBusy = false; }
 }
@@ -1768,7 +1776,7 @@ function followPaceHtml_() {
 
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
 const $ = (id) => document.getElementById(id);
-const APP_VERSION = "506";
+const APP_VERSION = "508";
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
 /* エラーメッセージ(error_msg)を人間語の「原因＋対処」に翻訳する。
