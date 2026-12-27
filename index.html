@@ -1807,7 +1807,7 @@ function followPaceHtml_() {
 
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
 const $ = (id) => document.getElementById(id);
-const APP_VERSION = "514";
+const APP_VERSION = "517";
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
 /* エラーメッセージ(error_msg)を人間語の「原因＋対処」に翻訳する。
@@ -2907,7 +2907,23 @@ function autoModeCard_(screen, rows, onChange) {
   };
   sw.textContent = "OFF"; sw.style.cssText = toggleCss_(false) + ";flex-shrink:0";
   top.appendChild(nm); top.appendChild(sw); d.appendChild(top); d.appendChild(tx);
-  edgeFetch_("autoModeGet", { screen_name: sn }).then((r) => { on = !!r.on; sw.disabled = false; paint(); }).catch((e) => { tx.textContent = /unknown|実行できない/.test(e.message || "") ? "worker を v137 に差し替えると使えます" : "読み込めませんでした：" + (e.message || "通信エラー"); });
+  /* v515 どんな文が出るかを、ここで試せる（投稿はされない） */
+  const sl = document.createElement("div"); sl.style.cssText = "font-size:12.5px;font-weight:700;margin-top:12px"; sl.textContent = "サンプルを見る（投稿はされません）";
+  const sr = document.createElement("div"); sr.style.cssText = "display:flex;gap:6px;margin-top:6px"; const so = document.createElement("div");
+  [["normal", "通常"], ["knowhow", "教育"], ["trend", "選手分析"]].forEach(([kind, label]) => {
+    const b = document.createElement("button"); b.type = "button"; b.className = "mini"; b.textContent = label;
+    b.style.cssText = "flex:1;min-height:44px;padding:8px 4px;border-radius:9px;border:1px solid var(--accent2);background:transparent;color:var(--accent2);font-size:13px;font-weight:700;cursor:pointer";
+    b.onclick = async () => {
+      const bs = [...sr.children]; bs.forEach((x) => { x.disabled = true; }); b.textContent = "作成中…";
+      const o = document.createElement("div"); o.style.cssText = "background:var(--card);border:1px solid var(--border);border-radius:9px;padding:10px;margin-top:8px;font-size:14px;line-height:1.7;white-space:pre-wrap";
+      try { const j = await edgeFetch_("autoSample", { screen_name: sn, kind }); o.textContent = "【" + label + "】\n" + (j.text || "作れませんでした"); }
+      catch (e) { o.textContent = "作れませんでした：" + (e.message || "通信エラー"); }
+      so.insertBefore(o, so.firstChild); b.textContent = label; bs.forEach((x) => { x.disabled = false; });
+    };
+    sr.appendChild(b);
+  });
+  d.appendChild(sl); d.appendChild(sr); d.appendChild(so);
+  edgeFetch_("autoModeGet", { screen_name: sn }).then((r) => { on = !!r.on; sw.disabled = false; paint(); }).catch((e) => { tx.textContent = /unknown|実行できない/.test(e.message || "") ? "worker を v143 に差し替えると使えます" : "読み込めませんでした：" + (e.message || "通信エラー"); });
   sw.onclick = async () => {
     sw.disabled = true;
     try { const r = await edgeFetch_("autoModeSet", { screen_name: sn, on: !on }); on = !!r.on; toast(on ? "おまかせモードをオンにしました" : "オフにしました。前の設定に戻しました", "ok"); paint(); if (onChange) onChange(); }
@@ -11118,6 +11134,8 @@ BUILDERS.clients = (el) => {
     S.clients.forEach((c) => {
       const d = document.createElement("div"); d.className = "row";
       d.innerHTML = '<div class="meta"><span class="pill acct">@'+esc(c.screen_name)+'</span><span class="pill st-'+c.status+'">'+(c.status==="active"?"連携中":"連携解除")+'</span></div><span class="muted">登録: '+new Date(c.created_at).toLocaleDateString("ja-JP")+"</span>";
+      frag.appendChild(d);   /* v516 先に出しておく。中の1つが失敗しても、一覧は消えない */
+      try {
       const biz = bizMap[c.screen_name] || "";
       /* 全アカウント共通: トレンド・通常 */
       const isBoat = /競艇|ボート/.test(biz), modeRows = [], addM = (el) => { modeRows.push(el); d.appendChild(el); return el; }, modeSlot = document.createElement("div");
@@ -11205,7 +11223,7 @@ BUILDERS.clients = (el) => {
       if (/(噂|ウワサ|うわさ|uwasa).{0,4}(シーシャ|sisha|shisha)/i.test(biz)) {
         d.appendChild(autoFeatureRow(c.screen_name, "flavor", "オートおすすめフレーバー", "毎日、おすすめミックスをバラバラの時間に自動投稿", "linear-gradient(135deg,#22c55e,#06b6d4)"));
       }
-      frag.appendChild(d);
+      } catch (e) { const er = document.createElement("div"); er.className = "err"; er.textContent = "この下の設定を表示できませんでした：" + (e && e.message || e); d.appendChild(er); }
     });
     /* 自分より後に開始されたdrawがあれば、この結果は捨てる(多重実行で重複しないように) */
     if (myGen !== drawGen) return;
