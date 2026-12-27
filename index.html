@@ -1537,9 +1537,11 @@ async function openGreetSwipe(cands, screen, gs) {
   hint.textContent = "「送る」を押すと、文が入ったXの画面が開きます。右スワイプでも送れます";
   overlay.appendChild(closeBtn); overlay.appendChild(backBtn); overlay.appendChild(counter);
   if (gs && gs.yes && gs.no) {
-    const p = (o) => o.n ? o.n + "人中" + o.y + "人（" + Math.round(o.y / o.n * 100) + "%）" : "まだ記録なし", d = document.createElement("div");
+    const d = document.createElement("div");
     d.style.cssText = "font-size:12.5px;line-height:1.7;color:#d5def2;text-align:center;margin:-4px 0 12px";
-    d.textContent = "フォローが返った人\n「フォローしました」入り " + p(gs.yes) + "\n無し " + p(gs.no) + (gs.yes.n >= 30 && gs.no.n >= 30 && !gs.lead ? "\nまだ誤差の範囲です" : ""); d.style.whiteSpace = "pre-line"; overlay.appendChild(d); stack.style.height = "54vh";
+    const L = gs.learn, top = (l) => "返ってきやすい人から出しています" + (l ? "\n（自分がフォローした" + l.n + "人の結果から。平均 " + Math.round(l.back / l.n * 100) + "%）" : "\n（結果を数えているところです。次に開いた時から正確になります）");
+    d.textContent = top(L); if (!L || Date.now() - L.at > 7 * 864e5) edgeFetch_("greetLearn", { screen_name: screen }).then((r) => { if (r && r.ok) d.textContent = "数え終わりました。フォローした" + r.n + "人のうち、" + r.back + "人（" + Math.round(r.back / r.n * 100) + "%）が返しています\n次に開いた時から、返ってきやすい順になります"; }).catch(() => {});
+    d.style.whiteSpace = "pre-line"; overlay.appendChild(d); stack.style.height = "54vh";
   }
   overlay.appendChild(stack); overlay.appendChild(hint);
   document.body.appendChild(overlay);
@@ -1749,7 +1751,7 @@ async function openFollowGreeting(out, sel, how) {
   let open = true; const end = () => { open = false; _grBusy = false; ov.remove(); }; cl.onclick = end; document.body.appendChild(ov);
   const say = (t, s) => { box.textContent = ""; const a = document.createElement("div"); a.style.fontWeight = "800"; a.textContent = t; box.appendChild(a); if (s) { const b = document.createElement("div"); b.style.cssText = "font-size:13px;color:#a9b6d3;margin-top:6px"; b.textContent = s; box.appendChild(b); } };
   /* how："more"＝もっと前にフォローした30人／"new"＝読み直す／無し＝24時間以内に読んだ一覧があれば使い回す */
-  const K = "xpl_gr_g_" + screen.toLowerCase(); let c = null; try { c = JSON.parse(localStorage.getItem(K) || "null"); } catch (e) {}
+  const K = "xpl_gr_h_" + screen.toLowerCase(); let c = null; try { c = JSON.parse(localStorage.getItem(K) || "null"); } catch (e) {}
   const keep = !how && c && Array.isArray(c.users) && c.users.length && Date.now() - c.at < 24 * 3600e3;
   say("挨拶する人を探しています", "@" + screen + (how === "more" ? " がもっと前にフォローした人を調べています。" : " が最近フォローした人を調べています。"));
   const btn = (t, f) => { const b = document.createElement("button"); b.className = "mini"; b.textContent = t; b.style.cssText = "flex:none;margin-top:10px;min-height:44px;padding:0 18px"; ov.insertBefore(b, cl); b.onclick = () => f(b); };
@@ -1767,7 +1769,7 @@ async function openFollowGreeting(out, sel, how) {
       btn("スキップした人を候補に戻す", async (b) => { b.disabled = true; b.textContent = "戻しています…"; try { const r = await gasFetchRaw_("resetGreetSkips", { screen_name: screen }); if (!r || !r.ok) throw new Error("x"); end(); openFollowGreeting(out, screen); } catch (e) { b.disabled = false; b.textContent = "戻せませんでした。もう一度押してください"; } });
       return;
     }
-    const gs = f.stats || {}; gs.more = next ? () => openFollowGreeting(out, screen, "more") : null;
+    const gs = f.stats || {}; gs.learn = f.learn || null; gs.more = next ? () => openFollowGreeting(out, screen, "more") : null;
     end(); openGreetSwipe(cands, screen, gs);
   } catch (e) { if (open) say("うまく動きませんでした", grErr_(e)); }
   finally { _grBusy = false; }
@@ -1837,7 +1839,7 @@ function followPaceHtml_() {
 
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
 const $ = (id) => document.getElementById(id);
-const APP_VERSION = "529";
+const APP_VERSION = "532";
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
 /* エラーメッセージ(error_msg)を人間語の「原因＋対処」に翻訳する。
@@ -10857,7 +10859,7 @@ BUILDERS.clients = (el) => {
     function paintTotal_(screen) {
       const box = totalBoxes_[screen]; if (!box) return;
       const NM = { yosou: "無料予想(人気順)", yosou_score: "無料予想(直前スコア)", trend: /競艇|ボート/.test(bizMap[screen] || "") ? "競艇ニュース" : "トレンド", knowhow: "教育", react: "反応", normal: "通常", enjou: "炎上ニュース", flavor: "おすすめフレーバー", funnel: "商品導線", yokoku: "明日の予告" };
-      const m = autoMap[screen] || {}, on = Object.keys(NM).filter((k) => m[k] && m[k].enabled).map((k) => [NM[k], k === "yokoku" ? 1 : k === "funnel" ? (m[k].count || 1) : (m[k].count || 3)]);
+      const m = autoMap[screen] || {}, on = Object.keys(NM).filter((k) => m[k] && m[k].enabled && !(k === "funnel" && /競艇|ボート/.test(bizMap[screen] || ""))).map((k) => [NM[k], k === "yokoku" ? 1 : k === "funnel" ? (m[k].count || 1) : (m[k].count || 3)]);
       box.innerHTML = '<div style="font-weight:800;font-size:14px">1日の自動投稿：合計 ' + on.reduce((s, x) => s + x[1], 0) + '本</div><div class="muted" style="font-size:12.5px;line-height:1.6;margin-top:2px">' + (on.length ? on.map((x) => x[0] + " " + x[1] + "本").join("／") : "オンになっている機能はありません。") + '<br>回数を変えると、次の日の分から反映されます（商品導線は当日から）。的中報告・企画・引用RT・週まとめ' + (/競艇|ボート/.test(bizMap[screen] || '') ? '・朝の狙い（1本）・昨日の高配当（1本）・場の連載（水日に1本）' : '') + 'は、この本数に入っていません。</div>';
     }
     function totalRow_(screen) {
@@ -11055,7 +11057,11 @@ BUILDERS.clients = (el) => {
        頻度は gen_config.funnelFreq に保存し、auto_config(funnel)の enabled/count も連動させる。
        実際の配信本数はサーバ側で「価値投稿の20%かつ最大2/日」にさらに自動で丸める(売り投稿を必ず少数派に保つ)。 */
     function funnelFreqRow(screen) {
-      const OPTS = [
+      const race = /競艇|ボート/.test(bizMap[screen] || "");
+      const OPTS = race ? [
+        { key: "off", label: "オフ", enabled: false, count: 0 },
+        { key: "hit", label: "的中した時だけ", enabled: true, count: 1 },
+      ] : [
         { key: "off", label: "オフ", enabled: false, count: 0 },
         { key: "daily1", label: "1日1回", enabled: true, count: 1 },
         { key: "daily2", label: "1日2回", enabled: true, count: 2 },
@@ -11066,10 +11072,10 @@ BUILDERS.clients = (el) => {
       wrap.style.cssText = "margin-top:8px;padding-top:8px;border-top:1px solid var(--border)";
       const lbl = document.createElement("div");
       lbl.style.cssText = "font-size:12.5px;line-height:1.4";
-      lbl.innerHTML = 'オート商品導線(ツリー式)<br><span class="muted" style="font-size:12.5px">3本つなげて投稿し、最後にプロフのURLへ誘導します。1本目はふつうの投稿、2本目はその続きの一言、3本目で「プロフにリンクがある」と伝えます。言い方は毎回変わります。投稿にURLは入れません。</span>';
+      lbl.innerHTML = 'オート商品導線<br><span class="muted" style="font-size:12.5px">' + (race ? "当たった時に、的中報告の最後へ「無料予想はプロフのリンクでもやってます」と1行足します。同じ投稿の中なので、投稿数も料金も増えません。それ以外の投稿には付けません。" : "3本つなげて投稿し、最後にプロフのURLへ誘導します。") + '言い方は毎回変わります。投稿にURLは入れません。</span>';
       wrap.appendChild(lbl);
 
-      let curKey = "daily1";
+      let curKey = race ? "hit" : "daily1";
       const seg = document.createElement("div"); seg.style.cssText = "display:flex;gap:5px;margin-top:8px";
       const save = async (opt) => {
         /* gen_config.funnelFreq */
@@ -11097,7 +11103,7 @@ BUILDERS.clients = (el) => {
 
       /* サンプル確認ボタン(autoSampleに相乗り) */
       const sampleBtn = document.createElement("button"); sampleBtn.className = "mini";
-      sampleBtn.textContent = "商品導線ツリーのサンプルを見る";
+      sampleBtn.textContent = "商品導線のサンプルを見る";
       sampleBtn.style.cssText = "width:100%;margin-top:8px;padding:7px;border-radius:8px;border:1px solid var(--border);background:transparent;color:var(--accent2);font-size:12.5px;font-weight:700;cursor:pointer";
       const sampleOut = document.createElement("div");
       sampleBtn.onclick = async () => {
@@ -11116,10 +11122,10 @@ BUILDERS.clients = (el) => {
           box.textContent = (j && j.text) ? j.text : "(生成できず)";
           sampleOut.appendChild(box);
           const note = document.createElement("p"); note.className = "desc"; note.style.margin = "4px 0 0";
-          note.textContent = (j && j.threadCount && j.threadCount > 1) ? ("" + j.threadCount + "本のツリーで投稿され、最後にプロフのURLへ誘導します。") : "";
+          note.textContent = race ? "的中報告の最後に、この1行が入ります。" : (j && j.threadCount && j.threadCount > 1) ? ("" + j.threadCount + "本のツリーで投稿され、最後にプロフのURLへ誘導します。") : "";
           sampleOut.appendChild(note);
         } catch (e) { sampleOut.innerHTML = '<div class="err">' + e.message + '</div>'; }
-        sampleBtn.disabled = false; sampleBtn.textContent = "商品導線ツリーのサンプルを見る";
+        sampleBtn.disabled = false; sampleBtn.textContent = "商品導線のサンプルを見る";
       };
       wrap.appendChild(sampleBtn); wrap.appendChild(sampleOut);
 
@@ -11127,7 +11133,8 @@ BUILDERS.clients = (el) => {
       (async () => {
         try {
           const cfg = (await kvGet("gen_config:" + screen, null)) || {};
-          if (cfg.funnelFreq && OPTS.some((o) => o.key === cfg.funnelFreq)) { curKey = cfg.funnelFreq; }
+          if (race) { const r0 = (autoMap[screen] || {}).funnel; curKey = (cfg.funnelFreq === "off" || !(r0 && r0.enabled)) ? "off" : "hit"; }
+          else if (cfg.funnelFreq && OPTS.some((o) => o.key === cfg.funnelFreq)) { curKey = cfg.funnelFreq; }
           else if (/^(week1|week2|alt)$/.test(cfg.funnelFreq || "") && autoMap[screen] && autoMap[screen]["funnel"] && autoMap[screen]["funnel"].enabled) { curKey = "daily1"; await save(OPTS.find((o) => o.key === "daily1")); }   /* v524 週2回・2日に1回は廃止。1日1回に直す */
           else { const r = (autoMap[screen] && autoMap[screen]["funnel"]) ? autoMap[screen]["funnel"] : null; curKey = (r && r.enabled) ? (Number(r.count) >= 2 ? "daily2" : "daily1") : "off"; }
           paint();
