@@ -1495,16 +1495,33 @@ async function openGreetSwipe(cands, screen, gs) {
      localStorageでの永続フィルタは「未挨拶なのに全員完了」になる誤検知の原因だったため撤去。
      セッション内で送った人だけ即時に重複除外する(カードは送信時に飛ぶので通常は不要だが念のため) */
   const sessionDone = {};
-  /* 先読み: 直列(1件ずつ)で次のカードを生成しておく。同時に叩くとレート制限で取得エラーになるため必ず順番に */
-  const draftCache = {};
-  let prefetchChain = Promise.resolve();
-  const prefetch = (i) => {
-    if (i < 0 || i >= cands.length) return;
-    const c = cands[i]; if (!c) return;
-    const nm = c.userName;
-    if ((c.ideas && c.ideas.length) || draftCache[nm]) return;
-    draftCache[nm] = prefetchChain.then(() => grDraft_(c, screen).catch((e) => ({ error: grErr_(e) })));
-    prefetchChain = draftCache[nm].catch(() => {});
+  /* v526 先に作っておく：3人分を同時に作り、すぐ見せられる文を常に5人分ためる。まだ送っていない人の文は、その日のうちだけ残す（最大20人。日付が変わったら消す） */
+  const draftCache = {}, ready = {}, tries = {}, KD = "xpl_gr_d2_" + screen.toLowerCase(), AHEAD = 5, PARA = 3;
+  let running = 0, goal = 0;
+  const dayJ = (t) => new Date(t + 9 * 3600e3).toISOString().slice(0, 10);
+  const saved = () => { try { const o = JSON.parse(localStorage.getItem(KD) || "{}"); Object.keys(o).forEach((k) => { if (dayJ(o[k].at) !== dayJ(Date.now())) delete o[k]; }); return o; } catch (e) { return {}; } };
+  const keepDraft = (nm, r) => { try { const o = saved(); if (r) o[nm] = { at: Date.now(), r }; else delete o[nm]; Object.keys(o).sort((a, b) => o[b].at - o[a].at).slice(20).forEach((k) => delete o[k]); localStorage.setItem(KD, JSON.stringify(o)); } catch (e) {} };
+  { const o = saved(); try { localStorage.setItem(KD, JSON.stringify(o)); } catch (e) {}   /* 前の日の分をここで消す */
+    cands.forEach((c) => { const v = o[c.userName]; if (v && v.r && v.r.ideas) { ready[c.userName] = v.r; draftCache[c.userName] = Promise.resolve(v.r); } }); }
+  const make = (c) => {
+    const nm = c.userName; if (draftCache[nm]) return draftCache[nm];
+    running++;
+    return draftCache[nm] = grDraft_(c, screen).catch((e) => ({ error: grErr_(e) })).then((r) => {
+      running--;
+      if (r && r.ideas && r.ideas.length) { ready[nm] = r; keepDraft(nm, r); }
+      else if (r && r.skip) c._skip = true;
+      else { tries[nm] = (tries[nm] || 0) + 1; if (tries[nm] < 2) delete draftCache[nm]; }
+      if (overlay.isConnected) pump(); return r;
+    });
+  };
+  const pump = () => {
+    let have = 0; for (let k = idx; k < cands.length; k++) if (ready[cands[k].userName]) have++;
+    for (let k = idx; k < cands.length && running < PARA && have + running < AHEAD; k++) { const c = cands[k]; if (!c._skip && !draftCache[c.userName]) make(c); }
+  };
+  /* 次に見せる人：もう文ができている人を先に出す（待たせない） */
+  const lineUp = () => {
+    for (let k = cands.length - 1; k >= idx; k--) if (cands[k]._skip) cands.splice(k, 1);
+    if (idx < cands.length && !ready[cands[idx].userName]) { const k = cands.findIndex((c, n) => n > idx && ready[c.userName]); if (k > 0) cands.splice(idx, 0, cands.splice(k, 1)[0]); }
   };
   const overlay = document.createElement("div");
   overlay.style.cssText = "position:fixed;inset:0;background:rgba(5,8,18,.97);z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px";
@@ -1517,12 +1534,12 @@ async function openGreetSwipe(cands, screen, gs) {
   const counter = document.createElement("div"); counter.style.cssText = "color:var(--muted);font-size:13px;margin-bottom:12px";
   const stack = document.createElement("div"); stack.style.cssText = "position:relative;width:100%;max-width:440px;height:62vh";
   const hint = document.createElement("div"); hint.style.cssText = "color:var(--muted);font-size:13px;margin-top:16px;text-align:center;line-height:1.7";
-  hint.innerHTML = "\u2190 \u5de6\u30b9\u30ef\u30a4\u30d7\u3067<b style='color:#7fd4ff'>\u30b9\u30ad\u30c3\u30d7</b> \uff0f \u53f3\u30b9\u30ef\u30a4\u30d7\u3067<b style='color:#3DFFA8'>\u6328\u62f6\u3092\u9001\u4fe1</b> \u2192<br>\u307e\u305f\u306f\u4e0b\u306e\u6328\u62f6\u6848\u3092\u76f4\u63a5\u30bf\u30c3\u30d7";
+  hint.textContent = "「送る」を押すと、文が入ったXの画面が開きます。右スワイプでも送れます";
   overlay.appendChild(closeBtn); overlay.appendChild(backBtn); overlay.appendChild(counter);
   if (gs && gs.yes && gs.no) {
     const p = (o) => o.n ? o.n + "人中" + o.y + "人（" + Math.round(o.y / o.n * 100) + "%）" : "まだ記録なし", d = document.createElement("div");
     d.style.cssText = "font-size:12.5px;line-height:1.7;color:#d5def2;text-align:center;margin:-4px 0 12px";
-    d.textContent = "フォローが返った人\n「フォローしました」入り " + p(gs.yes) + "\n無し " + p(gs.no); d.style.whiteSpace = "pre-line"; overlay.appendChild(d); stack.style.height = "54vh";
+    d.textContent = "フォローが返った人\n「フォローしました」入り " + p(gs.yes) + "\n無し " + p(gs.no) + (gs.yes.n >= 30 && gs.no.n >= 30 && !gs.lead ? "\nまだ誤差の範囲です" : ""); d.style.whiteSpace = "pre-line"; overlay.appendChild(d); stack.style.height = "54vh";
   }
   overlay.appendChild(stack); overlay.appendChild(hint);
   document.body.appendChild(overlay);
@@ -1538,8 +1555,8 @@ async function openGreetSwipe(cands, screen, gs) {
   const mkTint = () => { const t = document.createElement("div"); t.style.cssText = "position:absolute;inset:0;border-radius:18px;pointer-events:none;opacity:0;transition:opacity .12s;z-index:3"; return t; };
   const mkLabel = () => { const l = document.createElement("div"); l.style.cssText = "position:absolute;top:18px;left:50%;transform:translateX(-50%);font-size:28px;font-weight:900;opacity:0;pointer-events:none;text-shadow:0 2px 10px rgba(0,0,0,.6);z-index:4"; return l; };
 
-  const markGreet = (nm) => { addGreeted(nm); try { gasReliable_("greetMark", { screen_name: screen, userName: nm }); } catch (e) {} };
-  const skip = async (name) => { try { await gasFetch_("skipGreet", { screen_name: screen, userName: name }); } catch (e) {} };
+  const markGreet = (nm) => { addGreeted(nm); keepDraft(nm, null); try { gasReliable_("greetMark", { screen_name: screen, userName: nm }); } catch (e) {} };
+  const skip = async (name) => { keepDraft(name, null); try { await gasFetch_("skipGreet", { screen_name: screen, userName: name }); } catch (e) {} };
 
   function fly(card, dir) {
     busy = true;
@@ -1565,7 +1582,8 @@ async function openGreetSwipe(cands, screen, gs) {
       tint.style.opacity = "0"; label.style.opacity = "0";
       const x = curX; curX = 0;
       if (x > 110) {
-        if (ideas.length && canSend()) { xReplyIntent(target, ideas[0], "\u6328\u62f6"); markGreet(name); bumpSent(); greetPaceMark_(screen); fly(card, 1); }
+        const now = typeof ideas === "function" ? ideas() : ideas;
+        if (now.length && canSend()) { xReplyIntent(target, now[0], "\u6328\u62f6"); markGreet(name); bumpSent(); greetPaceMark_(screen); fly(card, 1); }
         else { card.style.transition = "transform .2s, opacity .2s"; card.style.transform = ""; card.style.opacity = "1"; }
       } else if (x < -110) {
         skip(name); fly(card, -1);
@@ -1581,14 +1599,25 @@ async function openGreetSwipe(cands, screen, gs) {
     card.addEventListener("mouseup", end);
   }
   async function renderCard() {
-    busy = false; stack.innerHTML = "";
+    busy = false; stack.innerHTML = ""; lineUp(); pump();
     if (idx >= cands.length) {
       counter.textContent = ""; hint.style.display = "none";
       stack.innerHTML = '<div style="text-align:center;color:var(--muted);padding-top:60px;font-size:16px;line-height:1.9">\u5168\u54e1\u30c1\u30a7\u30c3\u30af\u5b8c\u4e86\uff01<br>\u304a\u75b2\u308c\u3055\u307e\u3067\u3057\u305f\u3002</div>';
       if (gs && gs.more) { const m = document.createElement("button"); m.className = "mini"; m.textContent = "もっと前にフォローした人を調べる"; m.style.cssText = "display:block;margin:22px auto 0;min-height:46px;padding:0 18px"; m.onclick = () => { overlay.remove(); gs.more(); }; stack.appendChild(m); }
       return;
     }
-    counter.textContent = (idx + 1) + " / " + cands.length + "\u3000(\u672c\u65e5\u9001\u4fe1 " + sentCount() + "/120)";
+    /* v527 20人ごとに区切る（30分で20人までの送りすぎ防止に合わせる）。終わりが見えるようにして、毎日続けやすくする */
+    if (goal === 0) goal = (Math.floor(sentCount() / 20) + 1) * 20;
+    if (sentCount() >= goal) {
+      counter.textContent = ""; hint.style.display = "none"; stack.textContent = "";
+      const w = document.createElement("div"); w.style.cssText = "text-align:center;padding-top:48px;line-height:1.9";
+      const t1 = document.createElement("div"); t1.style.cssText = "font-size:20px;font-weight:800"; t1.textContent = "今日 " + goal + "人に送りました";
+      const t2 = document.createElement("div"); t2.style.cssText = "font-size:14px;color:var(--muted);margin-top:6px"; t2.textContent = goal >= 120 ? "今日の上限です。続きは明日にしてください。" : "お疲れさまでした。続ける時は、30分ほどあけると安全です。";
+      const ok = document.createElement("button"); ok.className = "mini cyan"; ok.type = "button"; ok.textContent = "閉じる"; ok.style.cssText = "display:block;margin:26px auto 0;min-height:52px;min-width:220px;font-size:15px"; ok.onclick = () => closeBtn.onclick();
+      const mo = document.createElement("button"); mo.className = "mini"; mo.type = "button"; mo.textContent = "あと20人続ける"; if (goal >= 120) mo.style.display = "none"; mo.style.cssText = "margin:12px auto 0;min-height:46px;min-width:220px"; if (goal < 120) mo.style.display = "block"; mo.onclick = () => { goal += 20; hint.style.display = ""; renderCard(); };
+      w.appendChild(t1); w.appendChild(t2); w.appendChild(ok); w.appendChild(mo); stack.appendChild(w); return;
+    }
+    counter.textContent = "今日 " + sentCount() + " / " + goal + "人　あと" + (goal - sentCount()) + "人";
     const cand = cands[idx];
     const name = cand.userName;
     /* 送る前の最終本人確認: 既にこの相手にリプ済みなら、表示せずスキップして次へ(全ジャンル共通の最終関門) */
@@ -1603,13 +1632,12 @@ async function openGreetSwipe(cands, screen, gs) {
       r = { ideas: cand.ideas, latestTweet: cand.latestTweet || "", latestId: cand.latestId || "", latestUrl: cand.latestUrl || "" };
     } else {
       card.innerHTML = '<div style="font-size:13px;color:var(--accent2);margin-bottom:8px">@' + esc(name) + '</div><div style="padding:30px 10px;text-align:center;color:var(--muted)">\u6328\u62f6\u6848\u3092\u751f\u6210\u4e2d\u2026</div>';
-      if (!draftCache[name]) prefetch(idx);
-      try { r = await draftCache[name]; } catch (e) { r = { error: "\u53d6\u5f97\u30a8\u30e9\u30fc" }; }
+      try { r = ready[name] || await Promise.race([make(cand), new Promise((ok) => { const t = setInterval(() => { if (idx !== mine || !overlay.isConnected) { clearInterval(t); ok(null); } else if (!ready[name] && cands.some((c, n) => n > idx && ready[c.userName])) { clearInterval(t); ok({ swap: true }); } else if (ready[name]) { clearInterval(t); } }, 150); })]); } catch (e) { r = { error: "\u53d6\u5f97\u30a8\u30e9\u30fc" }; }
       if (idx !== mine || !overlay.isConnected) return;
-      if (r && r.skip) { idx++; renderCard(); return; }   // 触れない方がいい人・最近の投稿がない人は、その場だけ飛ばす
+      if (r && (r.skip || r.swap)) { renderCard(); return; }   // 触れない方がいい人・最近の投稿がない人は、その場だけ飛ばす
       if (r && r.error) delete draftCache[name];
     }
-    prefetch(idx + 1); prefetch(idx + 2); /* 次の1枚だけ裏で先読み(同時に叩かずレート制限を回避) */
+    pump();
     let html = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><b style="font-size:16px">@' + esc(name) + '</b><a href="https://x.com/' + esc(name) + '" target="_blank" style="font-size:13px;color:var(--accent2);text-decoration:none">X\u3067\u958b\u304f\u2192</a></div>';
     if (!r || r.error) {
       const emsg = (r && r.error) || "\u53d6\u5f97\u5931\u6557";
@@ -1624,19 +1652,22 @@ async function openGreetSwipe(cands, screen, gs) {
       attachSwipe(card, name, [], null, tintE, labelE);
       return;
     }
-    if (r.who) html += '<div style="font-size:13px;color:#9effd0;font-weight:700;line-height:1.6">' + esc(r.who) + '</div>';
-    html += '<div style="font-size:13px;line-height:1.7;margin:8px 0 10px;padding:10px;background:var(--bg);border-radius:8px"><span class="muted" style="font-size:12px">この投稿に返信します</span><br>' + esc(String(r.latestTweet || "").slice(0, 200)) + '</div>';
+    /* v528 読んで選ばなくてよい画面：送る文を1つだけ大きく出し、「送る」か「とばす」を押すだけ */
+    html += '<div style="font-size:13px;line-height:1.6;color:var(--muted);margin:2px 0 12px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden">' + esc(String(r.latestTweet || "").slice(0, 160)) + '</div>';
     card.innerHTML = html;
     const ideas = (r.ideas || []).filter(Boolean);
     const target = { tweet_id: r.latestId, tweet_url: r.latestUrl, screen_name: screen, author_handle: name, target: name };
-    const labels = (r.kinds || []).map((k, i) => (k === "funny1" ? "あるある" : "ひとひねり") + (i ? "" : "（右スワイプで送る文）"));
-    ideas.slice(0, 3).forEach(function (idea, i) {
-      const b = document.createElement("button"); b.className = "mini cyan";
-      b.style.cssText = "display:block;width:100%;text-align:left;white-space:normal;line-height:1.55;margin-top:8px;padding:11px;font-size:13px;position:relative;z-index:2";
-      b.innerHTML = '<span style="opacity:.6;font-size:12px">' + (labels[i] || "\u6848") + '</span><br>' + esc(idea);
-      b.onclick = function () { if (!canSend()) { return; } xReplyIntent(target, idea, "\u6328\u62f6"); markGreet(name); bumpSent(); greetPaceMark_(screen); fly(card, 1); };
-      card.appendChild(b);
-    });
+    const send = (idea) => { if (busy || !canSend()) return; xReplyIntent(target, idea, "\u6328\u62f6"); markGreet(name); bumpSent(); greetPaceMark_(screen); fly(card, 1); };
+    if (ideas.length) {
+      let at = 0; const big = document.createElement("div"); big.style.cssText = "font-size:19px;font-weight:700;line-height:1.7;padding:16px;border-radius:12px;background:var(--bg);overflow-wrap:anywhere"; big.textContent = ideas[0]; card.appendChild(big);
+      const row = document.createElement("div"); row.style.cssText = "display:flex;gap:10px;margin-top:14px;position:relative;z-index:2";
+      const no = document.createElement("button"); no.type = "button"; no.className = "mini"; no.textContent = "とばす"; no.style.cssText = "flex:1 1 0;min-height:60px;font-size:16px";
+      no.onclick = () => { if (busy) return; skip(name); fly(card, -1); };
+      const go = document.createElement("button"); go.type = "button"; go.className = "mini"; go.textContent = "送る"; go.style.cssText = "flex:2 1 0;min-height:60px;font-size:18px;font-weight:800;background:#2fbf85;color:#04150d;border:none";
+      go.onclick = () => send(ideas[at]); row.appendChild(no); row.appendChild(go); card.appendChild(row);
+      if (ideas.length > 1) { const o = document.createElement("button"); o.type = "button"; o.className = "mini"; o.textContent = "もう1つの文を見る"; o.style.cssText = "width:100%;min-height:44px;margin-top:12px;position:relative;z-index:2"; o.onclick = () => { at = (at + 1) % ideas.length; big.textContent = ideas[at]; ideas0 = ideas[at]; }; card.appendChild(o); }
+    }
+    let ideas0 = ideas[0];
     const re = document.createElement("button"); re.className = "mini"; re.type = "button"; re.textContent = "別の文にする";
     re.style.cssText = "width:100%;min-height:44px;margin-top:12px;position:relative;z-index:2";
     re.onclick = async () => {
@@ -1644,7 +1675,7 @@ async function openGreetSwipe(cands, screen, gs) {
       cand.ng = (cand.ng || []).concat(ideas).slice(-6);
       const n = await grDraft_(cand, screen, cand.ng).catch((e) => ({ error: grErr_(e) }));
       if (idx !== mine || !overlay.isConnected) return;
-      if (n.ideas && n.ideas.length) { draftCache[name] = Promise.resolve(n); renderCard(); } else { re.disabled = false; re.textContent = "作れませんでした。もう一度押してください"; }
+      if (n.ideas && n.ideas.length) { draftCache[name] = Promise.resolve(n); ready[name] = n; keepDraft(name, n); renderCard(); } else { re.disabled = false; re.textContent = "作れませんでした。もう一度押してください"; }
     };
     card.appendChild(re);
     if (!ideas.length) {
@@ -1653,9 +1684,8 @@ async function openGreetSwipe(cands, screen, gs) {
       card.appendChild(note);
     }
     const tintE = mkTint(), labelE = mkLabel(); card.appendChild(tintE); card.appendChild(labelE);
-    attachSwipe(card, name, ideas, target, tintE, labelE);
+    attachSwipe(card, name, () => ideas0 ? [ideas0] : [], target, tintE, labelE);
   }
-  prefetch(0); prefetch(1); /* 開いた直後に最初の2枚を先読み */
   renderCard();
 }
 /* v511 競艇の投稿調べ。実際の競艇の投稿を約1,000本集めて、型ごとに比べる */
@@ -1807,7 +1837,7 @@ function followPaceHtml_() {
 
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
 const $ = (id) => document.getElementById(id);
-const APP_VERSION = "524";
+const APP_VERSION = "529";
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
 /* エラーメッセージ(error_msg)を人間語の「原因＋対処」に翻訳する。
