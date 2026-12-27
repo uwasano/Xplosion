@@ -1658,9 +1658,49 @@ async function openGreetSwipe(cands, screen, gs) {
   prefetch(0); prefetch(1); /* 開いた直後に最初の2枚を先読み */
   renderCard();
 }
+/* v511 競艇の投稿調べ。実際の競艇の投稿を約1,000本集めて、型ごとに比べる */
+function blText_(p) {
+  const d = new Date(p.at), mk = (z) => z > 2.58 ? " ↑" : z < -2.58 ? " ↓" : "", T = (a) => a.map((x) => "・" + x.name + "：" + x.n + "本／返信 " + x.rAvg + mk(x.zr) + "（返信が付いた割合 " + x.rAny + "%）／いいね " + x.l + mk(x.zl) + "／表示 " + x.v + "回・フォロワー比 " + x.reach + "%" + mk(x.zv) + "／反応が多い投稿での割合 " + x.hotPct + "%（ふつうは " + x.usPct + "%）・返信の真ん中 " + x.hotR + "件").join("\n");
+  const L = (a) => a.map((x, i) => (i + 1) + ". " + x.type + "／フォロワー" + x.f + "・表示" + x.v + "・いいね" + x.l + "・返信" + x.r + "・保存" + x.s + (x.m === 2 ? "・動画" : x.m ? "・画像" : "") + "・" + x.n + "字「" + x.head + "」").join("\n");
+  return "競艇の投稿調べ " + (d.getMonth() + 1) + "/" + d.getDate() + "\nふつうの投稿 " + p.usual + "本、反応が多い投稿 " + p.hot + "本、" + p.people + "人分\n返信といいねは、表示1,000回あたりの数。↑↓は、たまたまでは起きにくい差（99%）\n\n【型ごと】\n" + T(p.types) + "\n\n【書き方ごと】\n" + T(p.feats) + (p.grow && p.grow.length ? "\n\n【主な型ごとのフォロワーの伸び（30日あたり）】\n" + p.grow.map((x) => "・" + x.name + "：" + x.n + "人／" + x.pct + "%").join("\n") : "") + "\n\n【フォロワー5,000人以下で返信が多かった投稿】\n" + L(p.topR) + "\n\n【フォロワー5,000人以下でいいねが多かった投稿】\n" + L(p.topL);
+}
+async function openBuzzLab() {
+  const ov = document.createElement("div"); ov.id = "blab"; ov.setAttribute("role", "dialog"); ov.setAttribute("aria-label", "競艇の投稿調べ");
+  ov.style.cssText = "position:fixed;inset:0;z-index:99999;background:#0a0f1c;color:#eaf0ff;display:flex;flex-direction:column;padding:calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom))";
+  const hd = document.createElement("div"); hd.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:10px;flex:none"; const ti = document.createElement("b"); ti.style.fontSize = "17px"; ti.textContent = "競艇の投稿調べ"; hd.appendChild(ti);
+  const mk = (t, css) => { const b = document.createElement("button"); b.className = "mini"; b.type = "button"; b.textContent = t; b.style.cssText = "flex:none;min-height:46px;padding:0 16px;" + (css || ""); return b; };
+  let open = true; const cl = mk("閉じる"); cl.onclick = () => { open = false; ov.remove(); }; hd.appendChild(cl); ov.appendChild(hd);
+  const say = document.createElement("div"); say.setAttribute("aria-live", "polite"); say.style.cssText = "flex:none;font-size:14px;line-height:1.75;margin:12px 0;overflow-wrap:anywhere"; ov.appendChild(say);
+  const bar = document.createElement("div"); bar.style.cssText = "flex:none;height:8px;border-radius:4px;background:#1f2a44;overflow:hidden;display:none"; const fill = document.createElement("div"); fill.style.cssText = "height:100%;width:0;background:#2fbf85;transition:width .3s"; bar.appendChild(fill); ov.appendChild(bar);
+  const act = document.createElement("div"); act.style.cssText = "flex:none;display:flex;gap:8px;margin:10px 0"; ov.appendChild(act);
+  const out = document.createElement("div"); out.style.cssText = "flex:1;min-height:0;overflow-y:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.8;color:#d5def2"; ov.appendChild(out); document.body.appendChild(ov);
+  const show = (p) => {
+    act.textContent = ""; bar.style.display = "none"; const t = blText_(p); say.textContent = "調べ終わりました。結果をコピーして、Claudeとのチャットに貼ってください。"; out.textContent = t;
+    const c = mk("結果をコピー", "flex:1;background:#2fbf85;color:#04150d;border:none"); c.onclick = async () => { try { await navigator.clipboard.writeText(t); c.textContent = "コピーしました"; } catch (e) { const r = document.createRange(); r.selectNodeContents(out); const s = getSelection(); s.removeAllRanges(); s.addRange(r); c.textContent = "下の文を選びました。コピーしてください"; } }; act.appendChild(c);
+    const a = mk("調べ直す"); a.onclick = () => run(true); act.appendChild(a);
+  };
+  const stop = (m) => { act.textContent = ""; say.textContent = m; const b = mk("続きから調べる", "flex:1"); b.onclick = () => run(false); act.appendChild(b); };
+  const run = async (first) => {
+    act.textContent = ""; out.textContent = ""; bar.style.display = "block"; say.textContent = "競艇の投稿を集めています。閉じても、次に開いた時に続きから始まります。";
+    let start = first;
+    for (let i = 0; i < 80 && open; i++) {
+      let r; try { r = await edgeFetch_("buzzLab", { start }); } catch (e) { stop("止まりました：" + grErr_(e)); return; }
+      if (!open) return; start = false;
+      if (r.ok === false) { stop(r.error || "止まりました"); return; }
+      if (r.done) { if (r.report) show(r.report); else stop("結果がありません。もう一度調べてください。"); return; }
+      fill.style.width = (r.pct || 0) + "%"; say.textContent = (r.phase === "label" ? "投稿を型に分けています" : "競艇の投稿を集めています") + "（" + (r.n || 0) + "本）。閉じても、次に開いた時に続きから始まります。";
+    }
+  };
+  say.textContent = "読み込んでいます…";
+  let p; try { p = await edgeFetch_("buzzLab", { peek: true }); } catch (e) { say.textContent = grErr_(e); return; }
+  if (p.running) return run(false);
+  if (p.report) return show(p.report);
+  say.textContent = "実際の競艇の投稿を約1,000本集めて、どの型に返信・いいね・表示が多いかを比べます。数分かかります。費用は約15円です（GetXAPIの無料分で足ります）。";
+  const g = mk("調べ始める", "flex:1;background:#2fbf85;color:#04150d;border:none"); g.onclick = () => run(true); act.appendChild(g);
+}
 /* v509 フォローした人に挨拶。押したらすぐ全画面を開き、1人ずつ用意する。一覧と投稿は GetXAPI から読む（twitterapi.io は 2026/12/19 で終了） */
 let _grBusy = false;
-function grErr_(e) { const m = String((e && e.message) || e || ""); return /unknown action|フロントから実行/i.test(m) ? "worker を v121 に差し替えると使えます。" : (m || "通信に失敗しました。"); }
+function grErr_(e) { const m = String((e && e.message) || e || ""); return /unknown action|フロントから実行/i.test(m) ? "worker を v123 に差し替えると使えます。" : (m || "通信に失敗しました。"); }
 async function grDraft_(c, screen, avoid) {
   let r; try { r = await edgeFetch_("greetWrite", { screen_name: screen, uid: c.uid, user: c.userName, name: c.name || "", bio: c.description || "", tweets: c.tw || [], avoid: avoid || [] }); } catch (e) { return { error: grErr_(e) }; }
   if (r.ok === false) return { error: r.error || "作れませんでした" };
@@ -1767,7 +1807,7 @@ function followPaceHtml_() {
 
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
 const $ = (id) => document.getElementById(id);
-const APP_VERSION = "510";
+const APP_VERSION = "514";
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
 /* エラーメッセージ(error_msg)を人間語の「原因＋対処」に翻訳する。
@@ -2845,6 +2885,36 @@ function kikakuImage_() {
   t("PayPay", 92, 84, "#fff"); t("2,000円分", 262, 226, "#ffe600"); t("毎週1名に送ります", 440, 92, "#fff");
   x.fillStyle = "#111"; x.fillRect(0, 540, 1200, 135); x.fillStyle = "#ffe600"; x.font = "900 60px 'Hiragino Sans','Hiragino Kaku Gothic ProN','Noto Sans CJK JP','Yu Gothic',sans-serif"; x.fillText("フォロー＋リポストで参加　金曜20時に発表", 600, 608, 1130);
   return c.toDataURL("image/jpeg", .88);
+}
+/* ON/OFFボタンの見た目。v513 どこからでも使えるように外へ出した（中にあったため、企画の行がある画面が表示できなかった） */
+function toggleCss_(on) {
+  return "min-width:64px;padding:8px 14px;border-radius:20px;border:none;font-weight:800;font-size:13px;cursor:pointer;" +
+    (on ? "background:linear-gradient(135deg,#38d4f0,#3DFFA8);color:#002" : "background:rgba(255,255,255,.1);color:#94a3b8");
+}
+/* v513 おまかせモード：ボタン1個で「無料予想・ニュース・教育」だけを動かす。オンの間は、重なる個別の設定（rows）を隠す */
+function autoModeCard_(screen, rows, onChange) {
+  const sn = String(screen || "").replace(/^@/, ""), d = document.createElement("div");
+  d.style.cssText = "margin-top:10px;padding:14px;border:1px solid var(--accent2);border-radius:12px;background:rgba(0,229,255,.07)";
+  const top = document.createElement("div"); top.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:10px";
+  const nm = document.createElement("div"); nm.style.cssText = "font-weight:800;font-size:15px"; nm.textContent = "おまかせモード";
+  const sw = document.createElement("button"); sw.type = "button"; sw.disabled = true; sw.setAttribute("aria-label", "おまかせモードの入切");
+  const tx = document.createElement("div"); tx.className = "muted"; tx.style.cssText = "font-size:12.5px;line-height:1.7;margin-top:6px"; tx.textContent = "読み込んでいます…";
+  let on = false;
+  const paint = () => {
+    sw.textContent = on ? "ON" : "OFF"; sw.style.cssText = toggleCss_(on) + ";flex-shrink:0";
+    tx.innerHTML = "1日6本：<b>無料予想 3本</b>／<b>競艇ニュースの選手分析 1本</b>／<b>教育 1本</b>／<b>通常 1本</b><br>" + (on ? "動いています。重なる個別の設定は、オンの間はお休みです。オフにすると、前の設定に戻ります。" : "オンにすると、この4つだけが動きます。反応・炎上ニュースなどは、自動で休みになります。");
+    rows.forEach((x) => { x.style.display = on ? "none" : ""; });
+  };
+  sw.textContent = "OFF"; sw.style.cssText = toggleCss_(false) + ";flex-shrink:0";
+  top.appendChild(nm); top.appendChild(sw); d.appendChild(top); d.appendChild(tx);
+  edgeFetch_("autoModeGet", { screen_name: sn }).then((r) => { on = !!r.on; sw.disabled = false; paint(); }).catch((e) => { tx.textContent = /unknown|実行できない/.test(e.message || "") ? "worker を v137 に差し替えると使えます" : "読み込めませんでした：" + (e.message || "通信エラー"); });
+  sw.onclick = async () => {
+    sw.disabled = true;
+    try { const r = await edgeFetch_("autoModeSet", { screen_name: sn, on: !on }); on = !!r.on; toast(on ? "おまかせモードをオンにしました" : "オフにしました。前の設定に戻しました", "ok"); paint(); if (onChange) onChange(); }
+    catch (e) { toast("切り替えられませんでした：" + (e.message || "通信エラー"), "err"); }
+    sw.disabled = false;
+  };
+  return d;
 }
 /* クライアント管理のオート一覧に出す1行。ほかのオートと同じ見た目・同じ操作 */
 function kikakuRow_(screen) {
@@ -7899,6 +7969,7 @@ BUILDERS.calendar = (el) => {
   trBtnRow.appendChild(mkMenuHead("分析して伸ばす", SEC.analyze));
   trBtnRow.appendChild(mkMenuInfo("使うほど賢くなる自己学習機能。中の項目：<br>・<b>自分の勝ちパターンを学習</b>＝あなたの過去投稿を『伸びた順』に分析して勝ちパターン(フックの型・文字数・効く話題・絵文字の使い方など)をAIが抽出。<b style=\"color:#3DFFA8\">抽出後は今後の投稿生成に自動で反映</b>され、自分のウケ筋に最適化されていく。投稿が何本か溜まってから押すと精度が上がります", SEC.analyze));
   mbtn(btnLearn, SEC.analyze); trBtnRow.appendChild(btnLearn);
+  const btnLab = document.createElement("button"); btnLab.textContent = "競艇で伸びている投稿を調べる"; mbtn(btnLab, SEC.analyze); trBtnRow.appendChild(btnLab); btnLab.onclick = () => openBuzzLab();   // v511
   /* ホームの成長プランから確実に飛ぶための正式な入口(疑似クリックでなく関数を直接実行) */
   window.XPL_CAL = {
     hasAccounts: () => acct.options.length > 0 && !!acct.options[0].value,
@@ -10648,10 +10719,6 @@ BUILDERS.clients = (el) => {
     }
 
     /* v33: オート設定のON/OFFボタンを全機能で統一する共通スタイル。ここ1か所を直せば全部揃う */
-    function toggleCss_(on) {
-      return "min-width:64px;padding:8px 14px;border-radius:20px;border:none;font-weight:800;font-size:13px;cursor:pointer;" +
-        (on ? "background:linear-gradient(135deg,#38d4f0,#3DFFA8);color:#002" : "background:rgba(255,255,255,.1);color:#94a3b8");
-    }
 
     /* v229: URL添付 ON/OFF(口座別・gen_config.autoUrl)。トレンド/炎上の本文末尾にURLを付けるか。
        リンク付き投稿はXで表示回数が下がるため、リーチ重視の口座はOFFにできる。既定ON(従来挙動) */
@@ -10726,9 +10793,27 @@ BUILDERS.clients = (el) => {
       return wrap;
     }
 
+    /* v512 1日の自動投稿の合計。オートを切り替えると、その場で計算し直す */
+    const totalBoxes_ = {};
+    function paintTotal_(screen) {
+      const box = totalBoxes_[screen]; if (!box) return;
+      const NM = { yosou: "無料予想(人気順)", yosou_score: "無料予想(直前スコア)", trend: /競艇|ボート/.test(bizMap[screen] || "") ? "競艇ニュース" : "トレンド", knowhow: "教育", react: "反応", normal: "通常", enjou: "炎上ニュース", flavor: "おすすめフレーバー", funnel: "商品導線", yokoku: "明日の予告" };
+      const m = autoMap[screen] || {}, on = Object.keys(NM).filter((k) => m[k] && m[k].enabled).map((k) => [NM[k], k === "yokoku" ? 1 : k === "funnel" ? Math.min(2, m[k].count || 1) : (m[k].count || 3)]);
+      box.innerHTML = '<div style="font-weight:800;font-size:14px">1日の自動投稿：合計 ' + on.reduce((s, x) => s + x[1], 0) + '本</div><div class="muted" style="font-size:12.5px;line-height:1.6;margin-top:2px">' + (on.length ? on.map((x) => x[0] + " " + x[1] + "本").join("／") : "オンになっている機能はありません。") + '<br>回数を変えると、次の日の分から反映されます。的中報告・企画・引用RT・週まとめ' + (/競艇|ボート/.test(bizMap[screen] || '') ? '・朝の狙い（1本）・昨日の高配当（1本）・場の連載（水日に1本）' : '') + 'は、この本数に入っていません。</div>';
+    }
+    function totalRow_(screen) {
+      const d = document.createElement("div"); d.style.cssText = "margin-top:10px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:rgba(255,255,255,.04)";
+      totalBoxes_[screen] = d; paintTotal_(screen); return d;
+    }
+    function setAuto_(screen, kind, enabled, count) { (autoMap[screen] = autoMap[screen] || {})[kind] = { screen_name: screen, kind, enabled, count }; paintTotal_(screen); }
+
+    async function reloadAuto_(screen) {   /* v513 モードを切り替えたら、画面を今の設定で描き直す */
+      try { await draw(); } catch (e) {}
+    }
+
     /* 1つのオート機能の行(トグル+3/5/10)を作る共通ヘルパー */
     function autoFeatureRow(screen, kind, title, sub, accentOn, fixedOnce) {
-      const cur = (autoMap[screen] && autoMap[screen][kind]) ? autoMap[screen][kind] : { enabled: false, count: fixedOnce ? 1 : 3 };
+      const cur = (autoMap[screen] && autoMap[screen][kind]) ? autoMap[screen][kind] : { enabled: false, count: 1 };   /* v512 はじめてオンにする時は1回から */
       let curCount = fixedOnce ? 1 : (cur.count || 3);
       const wrap = document.createElement("div");
       wrap.style.cssText = "margin-top:8px;padding-top:8px;border-top:1px solid var(--border)";
@@ -10749,6 +10834,7 @@ BUILDERS.clients = (el) => {
       const save = async (enabled, count) => {
         const { error } = await sb.from("auto_config").upsert({ screen_name: screen, kind, enabled, count, updated_at: new Date().toISOString() }, { onConflict: "screen_name,kind" });
         if (error) { alert("保存失敗: "+error.message); return false; }
+        setAuto_(screen, kind, enabled, count);
         return true;
       };
       const btns = {};
@@ -10809,6 +10895,8 @@ BUILDERS.clients = (el) => {
        単独トグルは廃止=同じ種別を二重に設定してかぶるのを防ぐ。番号を押した瞬間に反映(適用ボタン不要)。
        無料予想・実績週まとめ・商品導線・トレンド/炎上/引用RTは別枠。 */
     function foryouDist_(n) {
+      if (n <= 1) return { knowhow: 1, react: 0 };
+      if (n <= 2) return { knowhow: 1, react: 1 };
       if (n <= 3) return { knowhow: 2, react: 1 };
       if (n <= 5) return { knowhow: 3, react: 2 };
       if (n <= 7) return { knowhow: 4, react: 3 };
@@ -10837,14 +10925,15 @@ BUILDERS.clients = (el) => {
         const d = (v === 0) ? { knowhow: 0, react: 0 } : foryouDist_(v);
         const rows = [
           { screen_name: screen, kind: "knowhow", enabled: v > 0, count: Math.max(1, d.knowhow), updated_at: new Date().toISOString() },
-          { screen_name: screen, kind: "react", enabled: v > 0, count: Math.max(1, d.react), updated_at: new Date().toISOString() },
+          { screen_name: screen, kind: "react", enabled: d.react > 0, count: Math.max(1, d.react), updated_at: new Date().toISOString() },
         ];
         const { error } = await sb.from("auto_config").upsert(rows, { onConflict: "screen_name,kind" });
         if (error) { alert("保存失敗: " + error.message); return false; }
+        rows.forEach((x) => setAuto_(screen, x.kind, x.enabled, x.count));
         try { const cfg = (await kvGet("gen_config:" + screen, null)) || {}; cfg.forYouPostsPerDay = v; await kvSet("gen_config:" + screen, cfg); } catch (e) {}
         return true;
       };
-      const OPTS = [0, 3, 5, 7, 10];
+      const OPTS = [0, 1, 2, 3, 5, 7, 10];
       const paintSeg = () => {
         seg.innerHTML = "";
         OPTS.forEach((v) => {
@@ -10893,7 +10982,7 @@ BUILDERS.clients = (el) => {
         try {
           const cfg = (await kvGet("gen_config:" + screen, null)) || {};
           let v = Number(cfg.forYouPostsPerDay);
-          if ([0, 3, 5, 7, 10].indexOf(v) < 0) {
+          if ([0, 1, 2, 3, 5, 7, 10].indexOf(v) < 0) {
             const rk = (autoMap[screen] && autoMap[screen]["knowhow"]); const rr = (autoMap[screen] && autoMap[screen]["react"]);
             v = ((rk && rk.enabled) || (rr && rr.enabled)) ? 5 : 0; /* 旧設定からの推定 */
           }
@@ -11031,10 +11120,13 @@ BUILDERS.clients = (el) => {
       d.innerHTML = '<div class="meta"><span class="pill acct">@'+esc(c.screen_name)+'</span><span class="pill st-'+c.status+'">'+(c.status==="active"?"連携中":"連携解除")+'</span></div><span class="muted">登録: '+new Date(c.created_at).toLocaleDateString("ja-JP")+"</span>";
       const biz = bizMap[c.screen_name] || "";
       /* 全アカウント共通: トレンド・通常 */
-      d.appendChild(autoFeatureRow(c.screen_name, "trend", "オートトレンド投稿", "毎日、今のトレンドからバズ投稿をバラバラの時間に自動投稿", "linear-gradient(135deg,#ff2d95,#a855f7)"));
-      d.appendChild(autoFeatureRow(c.screen_name, "enjou", "オート炎上ニュース", "炎上系ニュースに自分の視点でコメント(2日以内・話題が無い日は投稿なし)", "linear-gradient(135deg,#ff6b35,#ff2d95)"));
-      d.appendChild(autoFeatureRow(c.screen_name, "normal", "オート通常投稿", "毎日、いつもの投稿をバラバラの時間に自動投稿", "linear-gradient(135deg,#a855f7,#6366f1)"));
-      d.appendChild(forYouRotationPanel_(c.screen_name)); /* v79 教育＋反応はこの1つで管理(個別行は廃止=かぶり防止・全ジャンル) */
+      const isBoat = /競艇|ボート/.test(biz), modeRows = [], addM = (el) => { modeRows.push(el); d.appendChild(el); return el; }, modeSlot = document.createElement("div");
+      d.appendChild(modeSlot);
+      const totalEl = totalRow_(c.screen_name); d.appendChild(totalEl);
+      addM(autoFeatureRow(c.screen_name, "trend", "オートトレンド投稿", /競艇|ボート/.test(bizMap[c.screen_name] || "") ? "競艇で話題の選手を、公式の成績から分析して投稿" : "毎日、今のトレンドからバズ投稿をバラバラの時間に自動投稿", "linear-gradient(135deg,#ff2d95,#a855f7)"));
+      addM(autoFeatureRow(c.screen_name, "enjou", "オート炎上ニュース", "炎上系ニュースに自分の視点でコメント(2日以内・話題が無い日は投稿なし)", "linear-gradient(135deg,#ff6b35,#ff2d95)"));
+      addM(autoFeatureRow(c.screen_name, "normal", "オート通常投稿", isBoat ? "いいね狙いの「あるある」と、フォロー狙いの選手分析を、交互に自動投稿" : "毎日、いつもの投稿をバラバラの時間に自動投稿", "linear-gradient(135deg,#a855f7,#6366f1)"));
+      addM(forYouRotationPanel_(c.screen_name)); /* v79 教育＋反応はこの1つで管理(個別行は廃止=かぶり防止・全ジャンル) */
       d.appendChild(funnelFreqRow(c.screen_name)); /* v79 商品導線は専用の頻度セレクタ(上限1日2回・広告アカ回避) */
       d.appendChild(shadowCheckRow(c.screen_name)); /* v80.2 規制(シャドウバン)週次チェック ON/OFF＋最新結果 */
       d.appendChild(autoUrlRow(c.screen_name)); /* v229: トレンド/炎上の本文URL添付 ON/OFF */
@@ -11103,11 +11195,12 @@ BUILDERS.clients = (el) => {
       if (/競艇|ボートレース|ボート/.test(biz)) {
         d.appendChild(kikakuRow_(c.screen_name));   // v503 毎日募集・金曜に締切の企画
         d.appendChild(autoFeatureRow(c.screen_name, "weekly", "オート実績・週まとめ", "日曜の夜に、直近7日の予想実績(的中率・回収率・ベスト配当)を“本物の数字だけ”でまとめて投稿。フォローする理由=信用を作る。実績が薄い週は投稿しない(捏造しない)", "linear-gradient(135deg,#00e5ff,#3DFFA8)", true));
-        d.appendChild(autoFeatureRow(c.screen_name, "yosou", "オート無料予想(人気順)", "毎日、締切が近いレースを人気順ロジックで自動予想して締切15分前に投稿", "linear-gradient(135deg,#00e5ff,#a855f7)"));
-        d.appendChild(autoFeatureRow(c.screen_name, "yosou_score", "オート無料予想(直前スコア)", "締切直前の展示・ST・気象でスコアリングして本命6点を厳選し締切15分前に投稿。人気順と両方ONにすれば成績比較できる", "linear-gradient(135deg,#00e5ff,#22c55e)"));
+        addM(autoFeatureRow(c.screen_name, "yosou", "オート無料予想(人気順)", "毎日、締切が近いレースを人気順ロジックで自動予想して締切15分前に投稿", "linear-gradient(135deg,#00e5ff,#a855f7)"));
+        addM(autoFeatureRow(c.screen_name, "yosou_score", "オート無料予想(直前スコア)", "締切直前の展示・ST・気象でスコアリングして本命6点を厳選し締切15分前に投稿。人気順と両方ONにすれば成績比較できる", "linear-gradient(135deg,#00e5ff,#22c55e)"));
         d.appendChild(autoFeatureRow(c.screen_name, "yokoku", "オート明日の予告", "明日の開催情報を取得して『明日◯◯でレース!注目選手!』の集客予告を21時台に投稿(数字予想は出さない)", "linear-gradient(135deg,#00e5ff,#22c55e)", true));
         d.appendChild(autoFeatureRow(c.screen_name, "bigrace", "オート ビッグレース告知", "SG・PG1(グランドチャンピオン等)の大会期間中だけ、その日の見どころ告知を自動投稿(選手名は出さない・boatrace.jp公式から自動検出)。大会が無い日は投稿なし", "linear-gradient(135deg,#00e5ff,#ff2d95)"));
       }
+      if (isBoat) modeSlot.appendChild(autoModeCard_(c.screen_name, modeRows, () => { reloadAuto_(c.screen_name); }));
       /* シーシャ業種のみ: フレーバー(店名が「噂のシーシャBar」系の時だけ。ミックスDBが専用のため) */
       if (/(噂|ウワサ|うわさ|uwasa).{0,4}(シーシャ|sisha|shisha)/i.test(biz)) {
         d.appendChild(autoFeatureRow(c.screen_name, "flavor", "オートおすすめフレーバー", "毎日、おすすめミックスをバラバラの時間に自動投稿", "linear-gradient(135deg,#22c55e,#06b6d4)"));
