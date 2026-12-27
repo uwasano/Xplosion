@@ -1807,7 +1807,7 @@ function followPaceHtml_() {
 
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
 const $ = (id) => document.getElementById(id);
-const APP_VERSION = "519";
+const APP_VERSION = "523";
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
 /* エラーメッセージ(error_msg)を人間語の「原因＋対処」に翻訳する。
@@ -2891,6 +2891,18 @@ function toggleCss_(on) {
   return "min-width:64px;padding:8px 14px;border-radius:20px;border:none;font-weight:800;font-size:13px;cursor:pointer;" +
     (on ? "background:linear-gradient(135deg,#38d4f0,#3DFFA8);color:#002" : "background:rgba(255,255,255,.1);color:#94a3b8");
 }
+/* v523 サンプルは、本番と同じ Edge の文だけを出す。失敗しても、古い仕組み（GAS）の文は出さない（本番と違う文が出て紛らわしいため） */
+const EDGE_KINDS_ = ["normal", "knowhow", "react", "trend", "enjou", "funnel", "weekly", "flavor"];
+async function edgeSample_(screen, kind) {
+  for (let i = 0; ; i++) {
+    try { const j = await edgeFetch_("autoSample", { screen_name: String(screen || "").replace(/^@/, ""), kind }); if (j && j.text) return j; throw new Error("文が作れませんでした"); }
+    catch (e) {
+      if (i < 1 && /Load failed|Failed to fetch|NetworkError/i.test(e.message || "")) { await new Promise((r) => setTimeout(r, 1500)); continue; }
+      if (EDGE_KINDS_.indexOf(kind) >= 0) throw new Error("作れませんでした（" + (/Load failed|Failed to fetch|NetworkError/i.test(e.message || "") ? "通信が切れました。もう一度押してください" : (e.message || "通信エラー")) + "）");
+      return null;
+    }
+  }
+}
 /* v513 おまかせモード：ボタン1個で「無料予想・ニュース・教育」だけを動かす。オンの間は、重なる個別の設定（rows）を隠す */
 function autoModeCard_(screen, rows, onChange) {
   const sn = String(screen || "").replace(/^@/, ""), d = document.createElement("div");
@@ -2916,9 +2928,9 @@ function autoModeCard_(screen, rows, onChange) {
     b.onclick = async () => {
       const bs = [...sr.children]; bs.forEach((x) => { x.disabled = true; }); b.textContent = "作成中…";
       const o = document.createElement("div"); o.style.cssText = "background:var(--card);border:1px solid var(--border);border-radius:9px;padding:10px;margin-top:8px;font-size:14px;line-height:1.7;white-space:pre-wrap";
-      try { let j; try { j = await edgeFetch_("autoSample", { screen_name: sn, kind }); } catch (e1) { if (!/Load failed|Failed to fetch|NetworkError/i.test(e1.message || "")) throw e1; await new Promise((r) => setTimeout(r, 1500)); j = await edgeFetch_("autoSample", { screen_name: sn, kind }); }   /* 通信が切れた時だけ、1回やり直す */
+      try { const j = await edgeSample_(sn, kind);
         o.textContent = "【" + label + "】\n" + (j.text || "作れませんでした"); }
-      catch (e) { o.textContent = "作れませんでした：" + (e.message || "通信エラー"); }
+      catch (e) { o.textContent = e.message || "作れませんでした"; }
       so.insertBefore(o, so.firstChild); b.textContent = label; bs.forEach((x) => { x.disabled = false; });
     };
     sr.appendChild(b);
@@ -10884,7 +10896,7 @@ BUILDERS.clients = (el) => {
           if (!sess.session) throw new Error("ログインの有効期限が切れました。ページを再読み込みしてください。");
           /* v356 文章を作る種類は Edge が作る（ジャンル固定・AI文チェック付き）。Edge が扱わない種類だけ GAS */
           let j = null;
-          try { j = await edgeFetch_("autoSample", { screen_name: screen, kind }); } catch (eE) { j = null; }
+          j = await edgeSample_(screen, kind);
           if (!j || !j.text) {
             const res = await fetch(GAS_URL, {
               method: "POST", headers: { "Content-Type": "text/plain" },
@@ -10978,7 +10990,7 @@ BUILDERS.clients = (el) => {
             if (!sess.session) throw new Error("ログインの有効期限が切れました。ページを再読み込みしてください。");
             /* v355 教育・反応は Edge が作る（ジャンル固定・AI文チェック付き）。Edge が古い時だけ GAS */
             let j = null;
-            try { j = await edgeFetch_("autoSample", { screen_name: screen, kind }); } catch (eE) { j = null; }
+            j = await edgeSample_(screen, kind);
             if (!j || !j.text) {
               const res = await fetch(GAS_URL, { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ auth: sess.session.access_token, action: "autoSample", screen_name: screen, kind }) });
               j = await res.json();
@@ -11024,7 +11036,7 @@ BUILDERS.clients = (el) => {
       wrap.style.cssText = "margin-top:8px;padding-top:8px;border-top:1px solid var(--border)";
       const lbl = document.createElement("div");
       lbl.style.cssText = "font-size:12.5px;line-height:1.4";
-      lbl.innerHTML = 'オート商品導線(ツリー式)<br><span class="muted" style="font-size:12.5px">1本目はふつうの投稿、2本目はその続きの一言、3本目に短い一言と『生成設定の入れたいURL』を付けます。1本目に宣伝は書きません。上限は1日2回です。URL入りの投稿は、Xの利用料が1回約30円かかる見込みです。入れたいURLが無い時は投稿されません。</span>';
+      lbl.innerHTML = 'オート商品導線(ツリー式)<br><span class="muted" style="font-size:12.5px">3本つなげて投稿し、最後にプロフのURLへ誘導します。1本目はふつうの投稿、2本目はその続きの一言、3本目で「プロフにリンクがある」と伝えます。言い方は毎回変わります。投稿にURLは入れません。上限は1日2回です。</span>';
       wrap.appendChild(lbl);
 
       let curKey = "daily1";
@@ -11063,7 +11075,7 @@ BUILDERS.clients = (el) => {
           const { data: sess } = await sb.auth.getSession();
           if (!sess.session) throw new Error("ログインの有効期限が切れました。ページを再読み込みしてください。");
           let j = null;
-          try { j = await edgeFetch_("autoSample", { screen_name: screen, kind: "funnel" }); } catch (eE) { j = null; }
+          j = await edgeSample_(screen, "funnel");
           if (!j || !j.text) {
             const res = await fetch(GAS_URL, { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ auth: sess.session.access_token, action: "autoSample", screen_name: screen, kind: "funnel" }) });
             j = await res.json();
@@ -11073,7 +11085,7 @@ BUILDERS.clients = (el) => {
           box.textContent = (j && j.text) ? j.text : "(生成できず)";
           sampleOut.appendChild(box);
           const note = document.createElement("p"); note.className = "desc"; note.style.margin = "4px 0 0";
-          note.textContent = (j && j.threadCount && j.threadCount > 1) ? ("" + j.threadCount + "本のツリーで投稿され、最後のツイートに入れたいURLが付きます。") : "※入れたいURL未設定の場合はこのメッセージが出ます。";
+          note.textContent = (j && j.threadCount && j.threadCount > 1) ? ("" + j.threadCount + "本のツリーで投稿され、最後にプロフのURLへ誘導します。") : "";
           sampleOut.appendChild(note);
         } catch (e) { sampleOut.innerHTML = '<div class="err">' + e.message + '</div>'; }
         sampleBtn.disabled = false; sampleBtn.textContent = "商品導線ツリーのサンプルを見る";
