@@ -1807,7 +1807,7 @@ function followPaceHtml_() {
 
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
 const $ = (id) => document.getElementById(id);
-const APP_VERSION = "523";
+const APP_VERSION = "524";
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
 /* エラーメッセージ(error_msg)を人間語の「原因＋対処」に翻訳する。
@@ -10827,8 +10827,8 @@ BUILDERS.clients = (el) => {
     function paintTotal_(screen) {
       const box = totalBoxes_[screen]; if (!box) return;
       const NM = { yosou: "無料予想(人気順)", yosou_score: "無料予想(直前スコア)", trend: /競艇|ボート/.test(bizMap[screen] || "") ? "競艇ニュース" : "トレンド", knowhow: "教育", react: "反応", normal: "通常", enjou: "炎上ニュース", flavor: "おすすめフレーバー", funnel: "商品導線", yokoku: "明日の予告" };
-      const m = autoMap[screen] || {}, on = Object.keys(NM).filter((k) => m[k] && m[k].enabled).map((k) => [NM[k], k === "yokoku" ? 1 : k === "funnel" ? Math.min(2, m[k].count || 1) : (m[k].count || 3)]);
-      box.innerHTML = '<div style="font-weight:800;font-size:14px">1日の自動投稿：合計 ' + on.reduce((s, x) => s + x[1], 0) + '本</div><div class="muted" style="font-size:12.5px;line-height:1.6;margin-top:2px">' + (on.length ? on.map((x) => x[0] + " " + x[1] + "本").join("／") : "オンになっている機能はありません。") + '<br>回数を変えると、次の日の分から反映されます。的中報告・企画・引用RT・週まとめ' + (/競艇|ボート/.test(bizMap[screen] || '') ? '・朝の狙い（1本）・昨日の高配当（1本）・場の連載（水日に1本）' : '') + 'は、この本数に入っていません。</div>';
+      const m = autoMap[screen] || {}, on = Object.keys(NM).filter((k) => m[k] && m[k].enabled).map((k) => [NM[k], k === "yokoku" ? 1 : k === "funnel" ? (m[k].count || 1) : (m[k].count || 3)]);
+      box.innerHTML = '<div style="font-weight:800;font-size:14px">1日の自動投稿：合計 ' + on.reduce((s, x) => s + x[1], 0) + '本</div><div class="muted" style="font-size:12.5px;line-height:1.6;margin-top:2px">' + (on.length ? on.map((x) => x[0] + " " + x[1] + "本").join("／") : "オンになっている機能はありません。") + '<br>回数を変えると、次の日の分から反映されます（商品導線は当日から）。的中報告・企画・引用RT・週まとめ' + (/競艇|ボート/.test(bizMap[screen] || '') ? '・朝の狙い（1本）・昨日の高配当（1本）・場の連載（水日に1本）' : '') + 'は、この本数に入っていません。</div>';
     }
     function totalRow_(screen) {
       const d = document.createElement("div"); d.style.cssText = "margin-top:10px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:rgba(255,255,255,.04)";
@@ -11027,26 +11027,27 @@ BUILDERS.clients = (el) => {
     function funnelFreqRow(screen) {
       const OPTS = [
         { key: "off", label: "オフ", enabled: false, count: 0 },
-        { key: "week2", label: "週2回", enabled: true, count: 1 },
-        { key: "alt", label: "2日に1回", enabled: true, count: 1 },
-        { key: "daily1", label: "1日1回", enabled: true, count: 1, rec: true },
-        { key: "daily2", label: "1日2回", enabled: true, count: 2, cap: true },
+        { key: "daily1", label: "1日1回", enabled: true, count: 1 },
+        { key: "daily2", label: "1日2回", enabled: true, count: 2 },
+        { key: "daily3", label: "1日3回", enabled: true, count: 3 },
+        { key: "daily4", label: "1日4回", enabled: true, count: 4 },
       ];
       const wrap = document.createElement("div");
       wrap.style.cssText = "margin-top:8px;padding-top:8px;border-top:1px solid var(--border)";
       const lbl = document.createElement("div");
       lbl.style.cssText = "font-size:12.5px;line-height:1.4";
-      lbl.innerHTML = 'オート商品導線(ツリー式)<br><span class="muted" style="font-size:12.5px">3本つなげて投稿し、最後にプロフのURLへ誘導します。1本目はふつうの投稿、2本目はその続きの一言、3本目で「プロフにリンクがある」と伝えます。言い方は毎回変わります。投稿にURLは入れません。上限は1日2回です。</span>';
+      lbl.innerHTML = 'オート商品導線(ツリー式)<br><span class="muted" style="font-size:12.5px">3本つなげて投稿し、最後にプロフのURLへ誘導します。1本目はふつうの投稿、2本目はその続きの一言、3本目で「プロフにリンクがある」と伝えます。言い方は毎回変わります。投稿にURLは入れません。</span>';
       wrap.appendChild(lbl);
 
       let curKey = "daily1";
-      const seg = document.createElement("div"); seg.style.cssText = "display:flex;gap:6px;margin-top:8px;flex-wrap:wrap";
+      const seg = document.createElement("div"); seg.style.cssText = "display:flex;gap:5px;margin-top:8px";
       const save = async (opt) => {
         /* gen_config.funnelFreq */
         try { const cfg = (await kvGet("gen_config:" + screen, null)) || {}; cfg.funnelFreq = opt.key; await kvSet("gen_config:" + screen, cfg); } catch (e) { alert("保存失敗: " + e); return false; }
         /* auto_config(funnel) の enabled/count を連動 */
         const { error } = await sb.from("auto_config").upsert({ screen_name: screen, kind: "funnel", enabled: opt.enabled, count: Math.max(1, opt.count), updated_at: new Date().toISOString() }, { onConflict: "screen_name,kind" });
         if (error) { alert("保存失敗: " + error.message); return false; }
+        setAuto_(screen, "funnel", opt.enabled, Math.max(1, opt.count));
         return true;
       };
       const paint = () => {
@@ -11055,7 +11056,7 @@ BUILDERS.clients = (el) => {
           const b = document.createElement("button");
           b.textContent = opt.label + (opt.rec ? " " : "");
           const on = (curKey === opt.key);
-          b.style.cssText = "flex:1;min-width:74px;padding:8px;border-radius:9px;border:none;font-weight:800;font-size:12.5px;cursor:pointer;" +
+          b.style.cssText = "flex:1 1 0;min-width:0;min-height:44px;padding:8px 2px;border-radius:9px;border:none;font-weight:800;font-size:12.5px;white-space:nowrap;cursor:pointer;" +
             (on ? (opt.key === "off" ? "background:rgba(255,255,255,.16);color:#cbd5e1" : "background:linear-gradient(135deg,#a855f7,#00e5ff);color:#002")
                 : "background:rgba(255,255,255,.08);color:#94a3b8");
           b.onclick = async () => { const prev = curKey; curKey = opt.key; paint(); const ok = await save(opt); if (!ok) { curKey = prev; paint(); return; } if (typeof toast === "function") toast("商品導線: " + opt.label + " @" + screen, "ok"); };
@@ -11097,6 +11098,7 @@ BUILDERS.clients = (el) => {
         try {
           const cfg = (await kvGet("gen_config:" + screen, null)) || {};
           if (cfg.funnelFreq && OPTS.some((o) => o.key === cfg.funnelFreq)) { curKey = cfg.funnelFreq; }
+          else if (/^(week1|week2|alt)$/.test(cfg.funnelFreq || "") && autoMap[screen] && autoMap[screen]["funnel"] && autoMap[screen]["funnel"].enabled) { curKey = "daily1"; await save(OPTS.find((o) => o.key === "daily1")); }   /* v524 週2回・2日に1回は廃止。1日1回に直す */
           else { const r = (autoMap[screen] && autoMap[screen]["funnel"]) ? autoMap[screen]["funnel"] : null; curKey = (r && r.enabled) ? (Number(r.count) >= 2 ? "daily2" : "daily1") : "off"; }
           paint();
         } catch (e) {}
