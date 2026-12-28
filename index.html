@@ -1690,6 +1690,28 @@ async function openGreetSwipe(cands, screen, gs) {
   }
   renderCard();
 }
+/* v537 自分の投稿の調べ。直近約200本を読み、時間帯・型・画像・本数で比べる（1回約2円） */
+async function openMyLab() {
+  const sn = String((typeof S !== "undefined" && S.activeAccount) || "").replace(/^@/, "").trim();
+  if (!sn || sn === "_default_") { toast("先にアカウントを選んでください", "err"); return; }
+  const ov = document.createElement("div"); ov.id = "mylab"; ov.setAttribute("role", "dialog"); ov.setAttribute("aria-label", "自分の投稿の調べ");
+  ov.style.cssText = "position:fixed;inset:0;z-index:99999;background:#0a0f1c;color:#eaf0ff;display:flex;flex-direction:column;padding:calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom))";
+  const hd = document.createElement("div"); hd.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:10px;flex:none"; const ti = document.createElement("b"); ti.style.fontSize = "17px"; ti.textContent = "自分の投稿の調べ"; hd.appendChild(ti);
+  const mk = (x, css) => { const b = document.createElement("button"); b.className = "mini"; b.type = "button"; b.textContent = x; b.style.cssText = "flex:none;min-height:46px;padding:0 16px;" + (css || ""); return b; };
+  const cl = mk("閉じる"); cl.onclick = () => ov.remove(); hd.appendChild(cl); ov.appendChild(hd);
+  const say = document.createElement("div"); say.setAttribute("aria-live", "polite"); say.style.cssText = "flex:none;font-size:14px;line-height:1.75;margin:12px 0;overflow-wrap:anywhere"; ov.appendChild(say);
+  const act = document.createElement("div"); act.style.cssText = "flex:none;display:flex;gap:8px;margin:0 0 10px"; ov.appendChild(act);
+  const out = document.createElement("div"); out.style.cssText = "flex:1;min-height:0;overflow-y:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.8;color:#d5def2"; ov.appendChild(out); document.body.appendChild(ov);
+  const run = async () => {
+    act.textContent = ""; out.textContent = ""; say.textContent = "@" + sn + " の最近の投稿を読んでいます。30秒ほどかかります。";
+    let r; try { r = await edgeFetch_("myLab", { screen_name: sn }); } catch (e) { r = { ok: false, error: /unknown action|フロントから実行/i.test(String(e && e.message)) ? "worker を v190 に差し替えると使えます。" : grErr_(e) }; }
+    if (!r || r.ok === false) { say.textContent = (r && r.error) || "読み取れませんでした。"; const b = mk("もう一度", "flex:1"); b.onclick = run; act.appendChild(b); return; }
+    say.textContent = "調べ終わりました。結果をコピーして、Claudeとのチャットに貼ってください。"; out.textContent = r.text;
+    const c = mk("結果をコピー", "flex:1;background:#2fbf85;color:#04150d;border:none"); c.onclick = async () => { try { await navigator.clipboard.writeText(r.text); c.textContent = "コピーしました"; } catch (e) { const g = document.createRange(); g.selectNodeContents(out); const z = getSelection(); z.removeAllRanges(); z.addRange(g); c.textContent = "選択しました。コピーしてください"; } }; act.appendChild(c);
+  };
+  say.textContent = "@" + sn + " の最近の投稿を約200本読んで、どの時間帯・どの型・何本出した日に見られているかを比べます。費用は約2円です（GetXAPIの無料分で足ります）。";
+  const g = mk("調べ始める", "flex:1;background:#2fbf85;color:#04150d;border:none"); g.onclick = run; act.appendChild(g);
+}
 /* v511 競艇の投稿調べ。実際の競艇の投稿を約1,000本集めて、型ごとに比べる */
 function blText_(p) {
   const d = new Date(p.at), mk = (z) => z > 2.58 ? " ↑" : z < -2.58 ? " ↓" : "", T = (a) => a.map((x) => "・" + x.name + "：" + x.n + "本／返信 " + x.rAvg + mk(x.zr) + "（返信が付いた割合 " + x.rAny + "%）／いいね " + x.l + mk(x.zl) + "／表示 " + x.v + "回・フォロワー比 " + x.reach + "%" + mk(x.zv) + "／反応が多い投稿での割合 " + x.hotPct + "%（ふつうは " + x.usPct + "%）・返信の真ん中 " + x.hotR + "件").join("\n");
@@ -1839,7 +1861,7 @@ function followPaceHtml_() {
 
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
 const $ = (id) => document.getElementById(id);
-const APP_VERSION = "532";
+const APP_VERSION = "545";
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
 /* エラーメッセージ(error_msg)を人間語の「原因＋対処」に翻訳する。
@@ -2978,6 +3000,77 @@ function autoModeCard_(screen, rows, onChange) {
   return d;
 }
 /* クライアント管理のオート一覧に出す1行。ほかのオートと同じ見た目・同じ操作 */
+/* v536 収支報告：昨日の収支がプラスの日だけ、午前10時台に投稿。入切は kv syusi_on:<アカウント>（無ければオン） */
+function syusiRow_(screen) {
+  const sn = String(screen || "").replace(/^@/, ""), key = "syusi_on:" + sn;
+  const wrap = document.createElement("div"); wrap.style.cssText = "margin-top:8px;padding-top:8px;border-top:1px solid var(--border)";
+  const top = document.createElement("div"); top.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:10px";
+  const lbl = document.createElement("div"); lbl.style.cssText = "font-size:12.5px;line-height:1.5";
+  lbl.innerHTML = '収支報告<br><span class="muted" style="font-size:12.5px">昨日の収支がプラスだった日だけ、午前10時台に画像つきで投稿します。的中したレースと、回収率、プラスの金額を書きます</span>';
+  const sw = document.createElement("button"); sw.setAttribute("aria-label", "収支報告の入切"); let on = true;
+  const paint = () => { sw.textContent = on ? "ON" : "OFF"; sw.style.cssText = toggleCss_(on); sw.setAttribute("aria-pressed", on ? "true" : "false"); };
+  paint(); sw.disabled = true;
+  kvGet(key, true).then((v) => { on = String(v) !== "false"; paint(); sw.disabled = false; }).catch(() => { sw.disabled = false; });
+  sw.onclick = async () => {
+    const next = !on; sw.disabled = true;
+    const { error } = await sb.from("kv_store").upsert({ key, value: next, updated_at: new Date().toISOString() });
+    sw.disabled = false;
+    if (error) { toast("保存できませんでした：" + error.message, "err"); return; }
+    on = next; paint(); toast("収支報告を" + (on ? "オンにしました" : "オフにしました"), "ok");
+  };
+  top.appendChild(lbl); top.appendChild(sw); wrap.appendChild(top);
+  const b = document.createElement("button"), out = document.createElement("div"); b.textContent = "昨日の分を見る";
+  b.style.cssText = "width:100%;margin-top:6px;padding:7px;border-radius:8px;border:1px solid var(--border);background:transparent;color:var(--accent2);font-size:12.5px;font-weight:700;cursor:pointer";
+  b.onclick = async () => {
+    b.disabled = true; b.textContent = "確認中…"; out.textContent = "";
+    out.style.cssText = "background:var(--card);border:1px solid var(--border);border-radius:8px;padding:10px;margin-top:6px;font-size:13px;line-height:1.6;white-space:pre-wrap";
+    try { const j = await edgeFetch_("autoSample", { screen_name: sn, kind: "syusi" }); out.textContent = (j && j.text) || "表示できませんでした"; } catch (e) { out.textContent = "表示できませんでした：" + (e && e.message || e); }
+    b.disabled = false; b.textContent = "昨日の分を見る";
+  };
+  wrap.appendChild(b); wrap.appendChild(out); return wrap;
+}
+/* v539 毎日の企画：全国で最も堅いレースを毎日1つ選んだら、100日で何勝できるのか。入切は kv sen_on:<アカウント>（無ければオン） */
+function senRow_(screen) {
+  const sn = String(screen || "").replace(/^@/, ""), key = "sen_on:" + sn;
+  const wrap = document.createElement("div"); wrap.style.cssText = "margin-top:8px;padding-top:8px;border-top:1px solid var(--border)";
+  const top = document.createElement("div"); top.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:10px";
+  const lbl = document.createElement("div"); lbl.style.cssText = "font-size:12.5px;line-height:1.5";
+  lbl.innerHTML = '100日企画投稿<br><span class="muted" style="font-size:12.5px">全国で最も堅いレースを毎日1つ選び、100日で何勝できるかを数えます。お昼に宣言し、夜に結果を出します。1日2本です</span>';
+  const sw = document.createElement("button"); sw.setAttribute("aria-label", "100日企画投稿の入切"); let on = true;
+  const paint = () => { sw.textContent = on ? "ON" : "OFF"; sw.style.cssText = toggleCss_(on); sw.setAttribute("aria-pressed", on ? "true" : "false"); };
+  paint(); sw.disabled = true;
+  kvGet(key, true).then((v) => { on = String(v) !== "false"; paint(); sw.disabled = false; }).catch(() => { sw.disabled = false; });
+  sw.onclick = async () => {
+    const next = !on; sw.disabled = true;
+    const { error } = await sb.from("kv_store").upsert({ key, value: next, updated_at: new Date().toISOString() });
+    sw.disabled = false;
+    if (error) { toast("保存できませんでした：" + error.message, "err"); return; }
+    on = next; paint(); toast("100日企画投稿を" + (on ? "オンにしました" : "オフにしました"), "ok");
+  };
+  top.appendChild(lbl); top.appendChild(sw); wrap.appendChild(top);
+  return wrap;
+}
+/* v543 本日の危険なレース。入切は kv kiken_on:<アカウント>（無ければオン） */
+function kikenRow_(screen) {
+  const sn = String(screen || "").replace(/^@/, ""), key = "kiken_on:" + sn;
+  const wrap = document.createElement("div"); wrap.style.cssText = "margin-top:8px;padding-top:8px;border-top:1px solid var(--border)";
+  const top = document.createElement("div"); top.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:10px";
+  const lbl = document.createElement("div"); lbl.style.cssText = "font-size:12.5px;line-height:1.5";
+  lbl.innerHTML = '危険なレース投稿<br><span class="muted" style="font-size:12.5px">今日このあとのレースから危険な3つを選び、危険度と理由を画像つきで出します。夜は引用で答え合わせをします。1日2本、夕方と夜です</span>';
+  const sw = document.createElement("button"); sw.setAttribute("aria-label", "危険なレース投稿の入切"); let on = true;
+  const paint = () => { sw.textContent = on ? "ON" : "OFF"; sw.style.cssText = toggleCss_(on); sw.setAttribute("aria-pressed", on ? "true" : "false"); };
+  paint(); sw.disabled = true;
+  kvGet(key, true).then((v) => { on = String(v) !== "false"; paint(); sw.disabled = false; }).catch(() => { sw.disabled = false; });
+  sw.onclick = async () => {
+    const next = !on; sw.disabled = true;
+    const { error } = await sb.from("kv_store").upsert({ key, value: next, updated_at: new Date().toISOString() });
+    sw.disabled = false;
+    if (error) { toast("保存できませんでした：" + error.message, "err"); return; }
+    on = next; paint(); toast("危険なレース投稿を" + (on ? "オンにしました" : "オフにしました"), "ok");
+  };
+  top.appendChild(lbl); top.appendChild(sw); wrap.appendChild(top);
+  return wrap;
+}
 function kikakuRow_(screen) {
   const sn = String(screen || "").replace(/^@/, "");
   const wrap = document.createElement("div"); wrap.className = "kk-row"; wrap.style.cssText = "margin-top:8px;padding-top:8px;border-top:1px solid var(--border)";
@@ -7657,7 +7750,7 @@ BUILDERS.calendar = (el) => {
           if (!j || !j.ok) throw new Error((j && j.error) || edgeErr || "生成に失敗しました");
           lastB64 = j.b64; const info = j.info || {};
           const defText = (info.mode === "day")
-            ? ("" + (info.date || "本日") + "の無料予想 結果\n" + info.hits + "/" + info.races + "レース的中・回収率" + info.roi + "%\n明日も無料で公開します！")
+            ? ("" + (info.date || "本日") + "の無料予想\n100円ずつで " + (info.profit != null ? (Number(info.profit) >= 0 ? "+" : "-") + Math.abs(Math.round(Number(info.profit))).toLocaleString() + "円\n" : "") + "回収率" + info.roi + "%")
             : ("無料予想 的中！\n" + (info.venue || "") + info.rno + "R 3連単 " + (info.combo || "")
               + (info.payout ? ("\n払戻 ¥" + Number(info.payout).toLocaleString() + "（" + (info.payout / 100).toFixed(1) + "倍）") : "")
               + "\n取れた人おめでとう！");
@@ -8031,6 +8124,7 @@ BUILDERS.calendar = (el) => {
   trBtnRow.appendChild(mkMenuInfo("使うほど賢くなる自己学習機能。中の項目：<br>・<b>自分の勝ちパターンを学習</b>＝あなたの過去投稿を『伸びた順』に分析して勝ちパターン(フックの型・文字数・効く話題・絵文字の使い方など)をAIが抽出。<b style=\"color:#3DFFA8\">抽出後は今後の投稿生成に自動で反映</b>され、自分のウケ筋に最適化されていく。投稿が何本か溜まってから押すと精度が上がります", SEC.analyze));
   mbtn(btnLearn, SEC.analyze); trBtnRow.appendChild(btnLearn);
   const btnLab = document.createElement("button"); btnLab.textContent = "競艇で伸びている投稿を調べる"; mbtn(btnLab, SEC.analyze); trBtnRow.appendChild(btnLab); btnLab.onclick = () => openBuzzLab();   // v511
+  const btnMy = document.createElement("button"); btnMy.textContent = "自分の投稿がなぜ見られないか調べる"; mbtn(btnMy, SEC.analyze); trBtnRow.appendChild(btnMy); btnMy.onclick = () => openMyLab();   // v537
   /* ホームの成長プランから確実に飛ぶための正式な入口(疑似クリックでなく関数を直接実行) */
   window.XPL_CAL = {
     hasAccounts: () => acct.options.length > 0 && !!acct.options[0].value,
@@ -10940,6 +11034,7 @@ BUILDERS.clients = (el) => {
           box.style.cssText = "background:var(--card);border:1px solid var(--border);border-radius:8px;padding:10px;margin-top:6px;font-size:13px;line-height:1.6;white-space:pre-wrap";
           box.textContent = ((j && j.text) ? j.text : "(生成できませんでした)") + ((j && j.issues && j.issues.length) ? "\n\n※直しきれなかった点：" + j.issues.join("／") : "");
           sampleOut.appendChild(box);
+          if (j && j.source) { const sp = document.createElement("div"); sp.style.cssText = "font-size:12.5px;line-height:1.6;color:var(--accent2);margin-top:6px"; sp.textContent = j.source; sampleOut.appendChild(sp); }
           const note = document.createElement("p"); note.className="desc"; note.style.margin="4px 0 0";
           const threadNote = (j && j.threadCount && j.threadCount > 1) ? "" + j.threadCount + "本のスレッドで投稿される。" : "";
           note.textContent = threadNote + "※これはサンプル。実際のオート投稿はこの調子で毎回違う内容が作られる。表現がおかしければ生成設定の文体・性格を調整して。";
@@ -10948,7 +11043,7 @@ BUILDERS.clients = (el) => {
         sampleBtn.disabled = false; sampleBtn.textContent = "投稿内容のサンプルを見る";
       };
       sampleRow.appendChild(sampleBtn); sampleRow.appendChild(sampleOut);
-      wrap.appendChild(sampleRow);
+      if (kind !== "yokoku") wrap.appendChild(sampleRow);   /* v536 明日の1レースは、夜に出走表が出てから作るため見本なし */
       return wrap;
     }
 
@@ -11193,7 +11288,7 @@ BUILDERS.clients = (el) => {
       const isBoat = /競艇|ボート/.test(biz), modeRows = [], addM = (el) => { modeRows.push(el); d.appendChild(el); return el; }, modeSlot = document.createElement("div");
       d.appendChild(modeSlot);
       const totalEl = totalRow_(c.screen_name); d.appendChild(totalEl);
-      addM(autoFeatureRow(c.screen_name, "trend", "オートトレンド投稿", /競艇|ボート/.test(bizMap[c.screen_name] || "") ? "競艇で話題の選手を、公式の成績から分析して投稿" : "毎日、今のトレンドからバズ投稿をバラバラの時間に自動投稿", "linear-gradient(135deg,#ff2d95,#a855f7)"));
+      addM(autoFeatureRow(c.screen_name, "trend", "オートトレンド投稿", /競艇|ボート/.test(bizMap[c.screen_name] || "") ? "競艇で話題の選手を、公式の成績から分析して投稿" : /シーシャ|水たばこ|水タバコ|フーカー/.test(bizMap[c.screen_name] || "") ? "いま話題の記事（保存した人の数で選びます。読み取りは無料）に、「わかる」と小さな笑いを添えて投稿。合う話題が無い日は、季節の話題を出します" : "毎日、今のトレンドからバズ投稿をバラバラの時間に自動投稿", "linear-gradient(135deg,#ff2d95,#a855f7)"));
       addM(autoFeatureRow(c.screen_name, "enjou", "オート炎上ニュース", "炎上系ニュースに自分の視点でコメント(2日以内・話題が無い日は投稿なし)", "linear-gradient(135deg,#ff6b35,#ff2d95)"));
       addM(autoFeatureRow(c.screen_name, "normal", "オート通常投稿", isBoat ? "いいね狙いの「あるある」と、フォロー狙いの選手分析を、交互に自動投稿" : "毎日、いつもの投稿をバラバラの時間に自動投稿", "linear-gradient(135deg,#a855f7,#6366f1)"));
       addM(forYouRotationPanel_(c.screen_name)); /* v79 教育＋反応はこの1つで管理(個別行は廃止=かぶり防止・全ジャンル) */
@@ -11264,10 +11359,13 @@ BUILDERS.clients = (el) => {
       /* 競艇業種のみ: 予想 */
       if (/競艇|ボートレース|ボート/.test(biz)) {
         d.appendChild(kikakuRow_(c.screen_name));   // v503 毎日募集・金曜に締切の企画
-        d.appendChild(autoFeatureRow(c.screen_name, "weekly", "オート実績・週まとめ", "日曜の夜に、直近7日の予想実績(的中率・回収率・ベスト配当)を“本物の数字だけ”でまとめて投稿。フォローする理由=信用を作る。実績が薄い週は投稿しない(捏造しない)", "linear-gradient(135deg,#00e5ff,#3DFFA8)", true));
+        d.appendChild(senRow_(c.screen_name));   // v539
+        d.appendChild(kikenRow_(c.screen_name));   // v543
+        d.appendChild(syusiRow_(c.screen_name));   // v536 昨日の収支報告
+        d.appendChild(autoFeatureRow(c.screen_name, "weekly", "1週間の収支報告", "日曜の夜に、直近7日がプラスの時だけ投稿します。大きかった的中と、回収率、プラスの金額を書きます", "linear-gradient(135deg,#00e5ff,#3DFFA8)", true));
         addM(autoFeatureRow(c.screen_name, "yosou", "オート無料予想(人気順)", "毎日、締切が近いレースを人気順ロジックで自動予想して締切15分前に投稿", "linear-gradient(135deg,#00e5ff,#a855f7)"));
         addM(autoFeatureRow(c.screen_name, "yosou_score", "オート無料予想(直前スコア)", "締切直前の展示・ST・気象でスコアリングして本命6点を厳選し締切15分前に投稿。人気順と両方ONにすれば成績比較できる", "linear-gradient(135deg,#00e5ff,#22c55e)"));
-        d.appendChild(autoFeatureRow(c.screen_name, "yokoku", "オート明日の予告", "明日の開催情報を取得して『明日◯◯でレース!注目選手!』の集客予告を21時台に投稿(数字予想は出さない)", "linear-gradient(135deg,#00e5ff,#22c55e)", true));
+        d.appendChild(autoFeatureRow(c.screen_name, "yokoku", "オート明日の1レース", "明日の出走表から、話にできる1レースを選んで夜8時すぎに投稿します", "linear-gradient(135deg,#00e5ff,#22c55e)", true));
         d.appendChild(autoFeatureRow(c.screen_name, "bigrace", "オート ビッグレース告知", "SG・PG1(グランドチャンピオン等)の大会期間中だけ、その日の見どころ告知を自動投稿(選手名は出さない・boatrace.jp公式から自動検出)。大会が無い日は投稿なし", "linear-gradient(135deg,#00e5ff,#ff2d95)"));
       }
       if (isBoat) modeSlot.appendChild(autoModeCard_(c.screen_name, modeRows, () => { reloadAuto_(c.screen_name); }));
