@@ -1864,7 +1864,7 @@ function followPaceHtml_() {
 
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
 const $ = (id) => document.getElementById(id);
-const APP_VERSION = "553";
+const APP_VERSION = "554";
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
 /* エラーメッセージ(error_msg)を人間語の「原因＋対処」に翻訳する。
@@ -3158,6 +3158,13 @@ function kikakuRow_(screen) {
     else stat.textContent = (c && c.v === 2 && c.status === "closed" ? "前回の答えは" + c.W + "勝でした。当てた方から5名を選んでください。" : "") + (s.on ? "動いています。次の月曜のお昼に募集します（100日企画投稿がオンの時だけ）" : "止まっています");
   };
   paint(); top.appendChild(lbl); top.appendChild(sw); wrap.appendChild(top); wrap.appendChild(stat);
+  /* v554 注意事項。100日企画投稿がオフの時は、赤い字で知らせる */
+  const note = document.createElement("div"); note.className = "kk-note"; note.style.cssText = "margin-top:8px;padding:10px 12px;border:1px solid var(--border);border-radius:9px;font-size:12.5px;line-height:1.7";
+  const nh = document.createElement("div"); nh.style.cssText = "font-weight:800;margin-bottom:2px"; nh.textContent = "はじめる前にご確認ください"; note.appendChild(nh);
+  const ul = document.createElement("ul"); ul.style.cssText = "margin:0;padding-left:1.3em"; note.appendChild(ul);
+  ["「100日企画投稿」もオンにしてください。オフの間は、募集が出ません。", "オンの間は毎週続きます。1回につき5名に500円、合計2,500円の送金が必要です。", "途中でオフにしても、受付中の回は答えの発表まで出ます。1回だけ試す時は、月曜の募集が出たあとにオフにしてください。", "募集の画像は、オンにした時に保存します。画像が新しくなった時は、一度オフにしてからオンにしてください。", "日曜の夜に答えが出たら、当てた方から5名を選び、DMと送金をお願いします。"].forEach((t) => { const li = document.createElement("li"); li.textContent = t; ul.appendChild(li); });
+  const warn = document.createElement("div"); warn.setAttribute("role", "status"); warn.style.cssText = "display:none;margin-top:6px;font-weight:800;color:#ff8a8a"; warn.textContent = "いま「100日企画投稿」がオフのため、募集は出ません。"; note.appendChild(warn); wrap.appendChild(note);
+  const chk = () => kvGet("sen_on:" + sn, true).then((v) => { warn.style.display = String(v) === "false" ? "block" : "none"; }).catch(() => {}); chk();
   edgeFetch_("kikakuGet", { screen_name: sn }).then((r) => { s = r; sw.disabled = false; paint(); }).catch((e) => { stat.textContent = /unknown|実行できない/.test(e.message || "") ? "worker を v110 に差し替えると使えます" : "読み込めませんでした：" + (e.message || "通信エラー"); });
   sw.onclick = async () => {
     const on = !s.on;
@@ -3165,7 +3172,7 @@ function kikakuRow_(screen) {
     sw.disabled = true;
     try { if (on) for (let i = 0; i < 7; i++) { stat.textContent = "画像を保存しています（" + (i + 1) + "／7）"; const g = await edgeFetch_("kikakuSet", { screen_name: sn, no: i, img: kikakuImage_(i) }); if (!g || g.ok !== true || g.ver) throw new Error("worker を v208 に差し替えてください"); } s = await edgeFetch_("kikakuSet", { screen_name: sn, on }); toast(on ? "企画をはじめました" : (s.cur && s.cur.status === "open" ? "次の回から止めます。受付中の回は締切まで出ます" : "企画を止めました")); }
     catch (e) { toast("切り替えられませんでした：" + (e.message || "通信エラー"), "err"); }
-    sw.disabled = false; paint();
+    sw.disabled = false; paint(); chk();
   };
   const b = document.createElement("button"); b.type = "button"; b.className = "mini"; b.textContent = "投稿内容のサンプルを見る";
   b.style.cssText = "width:100%;margin-top:6px;padding:7px;border-radius:8px;border:1px solid var(--border);background:transparent;color:var(--accent2);font-size:12.5px;font-weight:700;cursor:pointer";
