@@ -1496,8 +1496,8 @@ async function openGreetSwipe(cands, screen, gs) {
      セッション内で送った人だけ即時に重複除外する(カードは送信時に飛ぶので通常は不要だが念のため) */
   const sessionDone = {};
   /* v526 先に作っておく：3人分を同時に作り、すぐ見せられる文を常に5人分ためる。まだ送っていない人の文は、その日のうちだけ残す（最大20人。日付が変わったら消す） */
-  const draftCache = {}, ready = {}, tries = {}, KD = "xpl_gr_d2_" + screen.toLowerCase(), AHEAD = 5, PARA = 3;
-  let running = 0, goal = 0;
+  const draftCache = {}, ready = {}, tries = {}, KD = "xpl_gr_d3_" + screen.toLowerCase(), AHEAD = 5, PARA = 3;
+  let running = 0, goal = 0; const skipped = {};      // v548 文を作れなかった人の理由と人数（終わりの画面に出す）
   const dayJ = (t) => new Date(t + 9 * 3600e3).toISOString().slice(0, 10);
   const saved = () => { try { const o = JSON.parse(localStorage.getItem(KD) || "{}"); Object.keys(o).forEach((k) => { if (dayJ(o[k].at) !== dayJ(Date.now())) delete o[k]; }); return o; } catch (e) { return {}; } };
   const keepDraft = (nm, r) => { try { const o = saved(); if (r) o[nm] = { at: Date.now(), r }; else delete o[nm]; Object.keys(o).sort((a, b) => o[b].at - o[a].at).slice(20).forEach((k) => delete o[k]); localStorage.setItem(KD, JSON.stringify(o)); } catch (e) {} };
@@ -1509,7 +1509,7 @@ async function openGreetSwipe(cands, screen, gs) {
     return draftCache[nm] = grDraft_(c, screen).catch((e) => ({ error: grErr_(e) })).then((r) => {
       running--;
       if (r && r.ideas && r.ideas.length) { ready[nm] = r; keepDraft(nm, r); }
-      else if (r && r.skip) c._skip = true;
+      else if (r && r.skip) { c._skip = true; skipped[r.skip] = (skipped[r.skip] || 0) + 1; }
       else { tries[nm] = (tries[nm] || 0) + 1; if (tries[nm] < 2) delete draftCache[nm]; }
       if (overlay.isConnected) pump(); return r;
     });
@@ -1605,6 +1605,9 @@ async function openGreetSwipe(cands, screen, gs) {
     if (idx >= cands.length) {
       counter.textContent = ""; hint.style.display = "none";
       stack.innerHTML = '<div style="text-align:center;color:var(--muted);padding-top:60px;font-size:16px;line-height:1.9">\u5168\u54e1\u30c1\u30a7\u30c3\u30af\u5b8c\u4e86\uff01<br>\u304a\u75b2\u308c\u3055\u307e\u3067\u3057\u305f\u3002</div>';
+      const why = Object.keys(skipped);
+      if (why.length) { const d = document.createElement("div"); d.style.cssText = "margin-top:18px;font-size:13px;line-height:1.8;color:#d5def2;text-align:center"; d.textContent = "文を作らなかった人：" + why.reduce((n, k) => n + skipped[k], 0) + "人\n" + why.sort((a, b) => skipped[b] - skipped[a]).slice(0, 5).map((k) => "・" + k + "：" + skipped[k] + "人").join("\n"); d.style.whiteSpace = "pre-line"; stack.appendChild(d); }
+      if (gs && gs.again) { const m = document.createElement("button"); m.className = "mini cyan"; m.type = "button"; m.textContent = "新しくフォローした人を調べ直す"; m.style.cssText = "display:block;margin:22px auto 0;min-height:46px;padding:0 18px"; m.onclick = () => { overlay.remove(); gs.again(); }; stack.appendChild(m); }
       if (gs && gs.more) { const m = document.createElement("button"); m.className = "mini"; m.textContent = "もっと前にフォローした人を調べる"; m.style.cssText = "display:block;margin:22px auto 0;min-height:46px;padding:0 18px"; m.onclick = () => { overlay.remove(); gs.more(); }; stack.appendChild(m); }
       return;
     }
@@ -1714,7 +1717,7 @@ async function openMyLab() {
 }
 /* v511 競艇の投稿調べ。実際の競艇の投稿を約1,000本集めて、型ごとに比べる */
 function blText_(p) {
-  const d = new Date(p.at), mk = (z) => z > 2.58 ? " ↑" : z < -2.58 ? " ↓" : "", T = (a) => a.map((x) => "・" + x.name + "：" + x.n + "本／返信 " + x.rAvg + mk(x.zr) + "（返信が付いた割合 " + x.rAny + "%）／いいね " + x.l + mk(x.zl) + "／表示 " + x.v + "回・フォロワー比 " + x.reach + "%" + mk(x.zv) + "／反応が多い投稿での割合 " + x.hotPct + "%（ふつうは " + x.usPct + "%）・返信の真ん中 " + x.hotR + "件").join("\n");
+  const d = new Date(p.at), mk = (z) => z > 2.58 ? " ↑" : z < -2.58 ? " ↓" : "", T = (a) => a.map((x) => "・" + x.name + "：" + x.n + "本／返信 " + x.rAvg + mk(x.zr) + "（返信が付いた割合 " + x.rAny + "%）／いいね " + x.l + mk(x.zl) + "／表示 " + x.v + "回・フォロワー比 " + x.reach + "%" + mk(x.zv) + (x.sm >= 5 ? "／小さいアカウント（1,000人以下）" + x.sm + "本の表示 " + x.smV + "回（それ以外の書き方は " + x.smB + "回）" : "") + "／反応が多い投稿での割合 " + x.hotPct + "%（ふつうは " + x.usPct + "%）・返信の真ん中 " + x.hotR + "件").join("\n");
   const L = (a) => a.map((x, i) => (i + 1) + ". " + x.type + "／フォロワー" + x.f + "・表示" + x.v + "・いいね" + x.l + "・返信" + x.r + "・保存" + x.s + (x.m === 2 ? "・動画" : x.m ? "・画像" : "") + "・" + x.n + "字「" + x.head + "」").join("\n");
   return "競艇の投稿調べ " + (d.getMonth() + 1) + "/" + d.getDate() + "\nふつうの投稿 " + p.usual + "本、反応が多い投稿 " + p.hot + "本、" + p.people + "人分\n返信といいねは、表示1,000回あたりの数。↑↓は、たまたまでは起きにくい差（99%）\n\n【型ごと】\n" + T(p.types) + "\n\n【書き方ごと】\n" + T(p.feats) + (p.grow && p.grow.length ? "\n\n【主な型ごとのフォロワーの伸び（30日あたり）】\n" + p.grow.map((x) => "・" + x.name + "：" + x.n + "人／" + x.pct + "%").join("\n") : "") + "\n\n【フォロワー5,000人以下で返信が多かった投稿】\n" + L(p.topR) + "\n\n【フォロワー5,000人以下でいいねが多かった投稿】\n" + L(p.topL);
 }
@@ -1791,7 +1794,7 @@ async function openFollowGreeting(out, sel, how) {
       btn("スキップした人を候補に戻す", async (b) => { b.disabled = true; b.textContent = "戻しています…"; try { const r = await gasFetchRaw_("resetGreetSkips", { screen_name: screen }); if (!r || !r.ok) throw new Error("x"); end(); openFollowGreeting(out, screen); } catch (e) { b.disabled = false; b.textContent = "戻せませんでした。もう一度押してください"; } });
       return;
     }
-    const gs = f.stats || {}; gs.learn = f.learn || null; gs.more = next ? () => openFollowGreeting(out, screen, "more") : null;
+    const gs = f.stats || {}; gs.learn = f.learn || null; gs.more = next ? () => openFollowGreeting(out, screen, "more") : null; gs.again = () => openFollowGreeting(out, screen, "new");
     end(); openGreetSwipe(cands, screen, gs);
   } catch (e) { if (open) say("うまく動きませんでした", grErr_(e)); }
   finally { _grBusy = false; }
@@ -1861,7 +1864,7 @@ function followPaceHtml_() {
 
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
 const $ = (id) => document.getElementById(id);
-const APP_VERSION = "545";
+const APP_VERSION = "553";
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
 /* エラーメッセージ(error_msg)を人間語の「原因＋対処」に翻訳する。
@@ -2929,15 +2932,61 @@ async function edgeFetch_(action, extra) {
   return j;
 }
 
-/* ================= v503 オート企画（クライアント管理の中） =================
-   20時に募集 → 毎日1本、文を変えて募集 → 金曜12時に最後のお知らせ → 金曜20時に締切。選ぶのと送るのは自分で行う */
-function kikakuImage_() {
-  const c = document.createElement("canvas"); c.width = 1200; c.height = 675; const x = c.getContext("2d");
-  const g = x.createRadialGradient(600, 300, 40, 600, 300, 760); g.addColorStop(0, "#fff7c2"); g.addColorStop(.3, "#ffd21f"); g.addColorStop(1, "#e8590c"); x.fillStyle = g; x.fillRect(0, 0, 1200, 675);
-  x.fillStyle = "rgba(200,40,10,.34)"; for (let i = 0; i < 36; i += 2) { const a = i * Math.PI / 18, b = (i + 1) * Math.PI / 18; x.beginPath(); x.moveTo(600, 300); x.lineTo(600 + 1400 * Math.cos(a), 300 + 1400 * Math.sin(a)); x.lineTo(600 + 1400 * Math.cos(b), 300 + 1400 * Math.sin(b)); x.fill(); }
-  const t = (s, y, z, f) => { x.font = "900 " + z + "px 'Hiragino Sans','Hiragino Kaku Gothic ProN','Noto Sans CJK JP','Yu Gothic',sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.lineJoin = "round"; [[.26, "#000"], [.17, "#fff"], [.08, "#000"]].forEach(([k, col]) => { x.lineWidth = z * k; x.strokeStyle = col; x.strokeText(s, 600, y, 1120); }); x.fillStyle = f; x.fillText(s, 600, y, 1120); };
-  t("PayPay", 92, 84, "#fff"); t("2,000円分", 262, 226, "#ffe600"); t("毎週1名に送ります", 440, 92, "#fff");
-  x.fillStyle = "#111"; x.fillRect(0, 540, 1200, 135); x.fillStyle = "#ffe600"; x.font = "900 60px 'Hiragino Sans','Hiragino Kaku Gothic ProN','Noto Sans CJK JP','Yu Gothic',sans-serif"; x.fillText("フォロー＋リポストで参加　金曜20時に発表", 600, 608, 1130);
+/* ================= オート企画（クライアント管理の中） ================= */
+/* v551 何勝する企画の募集画像。7種類（週ごとに順番に使う）。n＝0〜6 */
+function kikakuImage_(n) {
+  n = ((Number(n) || 0) % 7 + 7) % 7;
+  const W = 1200, H = 675, c = document.createElement("canvas"); c.width = W; c.height = H; const x = c.getContext("2d"), F = "'Hiragino Sans','Hiragino Kaku Gothic ProN','Noto Sans CJK JP','Yu Gothic',sans-serif";
+  x.textAlign = "center"; x.textBaseline = "middle"; x.lineJoin = "round"; x.lineCap = "round";
+  const fill = (f) => { x.fillStyle = f; x.fillRect(0, 0, W, H); }, poly = (f, L) => { x.fillStyle = f; x.beginPath(); L.forEach((v, i) => i ? x.lineTo(v[0], v[1]) : x.moveTo(v[0], v[1])); x.fill(); };
+  const grad = (a) => { const g = x.createLinearGradient(0, 0, 0, H); a.forEach((v, i) => g.addColorStop(i / (a.length - 1), v)); return g; };
+  const box = (X, y, w, h, r, f, s, lw) => { x.beginPath(); x.roundRect(X, y, w, h, r); if (f) { x.fillStyle = f; x.fill(); } if (s) { x.strokeStyle = s; x.lineWidth = lw; x.stroke(); } };
+  const p = (s, X, y, z, f, w, al) => { x.font = "900 " + z + "px " + F; x.fillStyle = f; x.textAlign = al || "center"; x.fillText(s, X, y, w || 340); x.textAlign = "center"; };
+  /* 見出し。L＝[[太さの割合, 色]…] 外側から順に縁を重ねる */
+  const t = (s, X, y, z, f, w, L) => { x.font = "900 " + z + "px " + F; (L || [[.26, "#000"], [.17, "#fff"], [.08, "#000"]]).forEach(([k, col]) => { x.lineWidth = z * k; x.strokeStyle = col; x.strokeText(s, X, y, w); }); x.fillStyle = f; x.fillText(s, X, y, w); };
+  const rp = (X, y, s, col, lw) => { x.strokeStyle = col; x.fillStyle = col; x.lineWidth = lw; [1, -1].forEach((d) => { x.beginPath(); x.moveTo(X + d * s * .1, y + d * s * .72); x.lineTo(X - d * s * .55, y + d * s * .72); x.quadraticCurveTo(X - d * s * .95, y + d * s * .72, X - d * s * .95, y + d * s * .32); x.lineTo(X - d * s * .95, y - d * s * .35); x.stroke(); x.beginPath(); x.moveTo(X - d * s * .95, y - d * s * .98); x.lineTo(X - d * s * 1.5, y - d * s * .3); x.lineTo(X - d * s * .4, y - d * s * .3); x.closePath(); x.fill(); }); };
+  const bub = (X, y, s, col, lw) => { x.strokeStyle = col; x.lineWidth = lw; x.beginPath(); x.ellipse(X, y, s * 1.1, s * .9, 0, Math.PI * .72, Math.PI * 2.55); x.lineTo(X - s * .75, y + s * 1.25); x.closePath(); x.stroke(); };
+  const hrt = (X, y, s, col, lw) => { x.strokeStyle = col; x.lineWidth = lw; x.beginPath(); x.moveTo(X, y + s); x.bezierCurveTo(X - s * 1.7, y - s * .1, X - s * .8, y - s * 1.3, X, y - s * .35); x.bezierCurveTo(X + s * .8, y - s * 1.3, X + s * 1.7, y - s * .1, X, y + s); x.stroke(); };
+  const G = "#00a86b", RD = "#e60012", INK = "#111", mark = (X, y, r) => { x.beginPath(); x.arc(X, y, r, 0, 7); x.fillStyle = "#e3f9ef"; x.fill(); x.strokeStyle = RD; x.lineWidth = r * .135; x.stroke(); rp(X, y, r * .486, G, r * .176); };
+  const num = (i, X, y, r, f) => { x.beginPath(); x.arc(X, y, r, 0, 7); x.fillStyle = f; x.fill(); p(String(i + 1), X, y + 2, r * 1.33, "#fff"); }, NM = ["フォロー", "リポスト", "数字を返信"];
+  /* 手順を横に3つ */
+  const cards = (Y, edge, r) => [[24, 330], [370, 460], [846, 330]].forEach(([X, w], i) => {
+    const m = i === 1, C = X + w / 2; box(X, Y, w, 320, r, "#fff", m ? G : edge, m ? 12 : 7); num(i, X + 46, Y + 46, 30, m ? G : INK); p(NM[i], C + 28, Y + 48, 50, m ? "#008f5a" : INK, w - 110);
+    if (i === 0) { box(C - 115, Y + 128, 230, 78, 39, INK); p("フォローする", C, Y + 169, 32, "#fff"); p("もうしてる人はOK", C, Y + 262, 31, "#444", 300); }
+    if (m) { bub(C - 172, Y + 156, 20, "#a3adb8", 5); hrt(C + 172, Y + 160, 21, "#a3adb8", 5); mark(C, Y + 158, 74); p("このマークを押して", C, Y + 256, 34, RD, 420); p("「リポスト」を選ぶだけ", C, Y + 293, 30, INK, 420); }
+    if (i === 2) { bub(C, Y + 158, 62, INK, 8); p("何勝？", C, Y + 160, 36, RD, 110); p("0〜7のどれか1つ", C, Y + 262, 31, "#444", 300); }
+  });
+  /* 手順を縦に3つ */
+  const rows = (X, edge, r) => [[18, 150], [182, 234], [430, 150]].forEach(([y, h], i) => {
+    const m = i === 1, w = 640, C = y + h / 2; box(X, y, w, h, r, "#fff", m ? G : edge, m ? 12 : 7); num(i, X + 48, y + 46, 30, m ? G : INK);
+    if (i === 0) { box(X + 92, C - 40, 218, 80, 40, INK); p("フォローする", X + 201, C + 2, 31, "#fff", 200); p("フォロー", X + 338, C - 26, 48, INK, 280, "left"); p("もうしてる人はOK", X + 338, C + 34, 31, "#444", 285, "left"); }
+    if (m) { mark(X + 201, C, 88); p("リポスト", X + 338, C - 62, 60, "#008f5a", 280, "left"); p("このマークを押して", X + 338, C + 10, 33, RD, 285, "left"); p("「リポスト」を選ぶ", X + 330, C + 62, 33, INK, 290, "left"); }
+    if (i === 2) { bub(X + 201, C - 6, 52, INK, 7); p("何勝？", X + 201, C - 4, 32, RD, 95); p("数字を返信", X + 338, C - 26, 48, INK, 280, "left"); p("0〜7のどれか1つ", X + 338, C + 34, 31, "#444", 285, "left"); }
+  });
+  const foot = (y, h, bg, col, s) => { x.fillStyle = bg; x.fillRect(0, y, W, h); p(s || "答えは日曜の夜に発表", 600, y + h / 2 + 2, 38, col, 1130); }, T1 = "1号艇、今週7日で何勝する？", T2 = "当てた5名に PayPay 500円分";
+  const burst = (cx, cy, col) => { for (let i = 0; i < 36; i += 2) { const a = i * Math.PI / 18, b = (i + 1) * Math.PI / 18; poly(col, [[cx, cy], [cx + 1500 * Math.cos(a), cy + 1500 * Math.sin(a)], [cx + 1500 * Math.cos(b), cy + 1500 * Math.sin(b)]]); } };
+  const side = (X, a, b, L) => { t("1号艇", X, 82, 106, a, 480, L); t("今週7日で", X, 188, 84, a, 480, L); t("何勝する？", X, 300, 92, b, 480, L); };
+  if (n === 0) { const g = x.createRadialGradient(600, 180, 40, 600, 180, 860); g.addColorStop(0, "#fff7c2"); g.addColorStop(.3, "#ffd21f"); g.addColorStop(1, "#e8590c"); fill(g); burst(600, 180, "rgba(200,40,10,.30)"); t(T1, 600, 82, 82, "#fff", 1120); t(T2, 600, 196, 82, "#ffe600", 1120); cards(272, INK, 26); foot(612, 63, INK, "#ffe600"); }
+  if (n === 1) { /* 水面：手順が上、見出しが下 */
+    fill(grad(["#5fd4ff", "#0b8fe0", "#04396f"])); for (let k = 0; k < 9; k++) { x.beginPath(); for (let X = -40; X <= W + 40; X += 10) { const y = 40 + k * 82 + Math.sin(X / 62 + k * 1.7) * 15; X < 0 ? x.moveTo(X, y) : x.lineTo(X, y); } x.strokeStyle = "rgba(255,255,255,.28)"; x.lineWidth = 12; x.stroke(); }
+    const L = [[.24, "#04264d"], [.1, "#04264d"]]; cards(24, "#04264d", 40); t("1号艇、7日で何回勝つ？", 600, 420, 84, "#fff", 1130, L); t(T2, 600, 530, 84, "#ffe94a", 1130, L); foot(606, 69, "#04264d", "#9be8ff"); }
+  if (n === 2) { /* 紅白：左に見出し、右に手順 */
+    fill("#fff"); for (let k = -8; k < 16; k += 2) poly("#e8112d", [[k * 92, 0], [k * 92 + 92, 0], [k * 92 + 92 + 380, H], [k * 92 + 380, H]]); box(14, 18, 506, 562, 26, "#c40019", "#ffd84a", 9);
+    side(267, "#fff", "#ffe600", [[.2, "#5a000c"]]); box(44, 372, 446, 188, 20, "#ffe600", "#5a000c", 6); p("当てた5名に", 267, 416, 44, INK, 420); p("PayPay 500円分", 267, 496, 62, RD, 420); rows(542, "#5a000c", 26); foot(598, 77, "#5a000c", "#fff"); }
+  if (n === 3) { /* ピンクの水玉 */
+    fill("#ff7eb3"); for (let r = 0; r < 9; r++) for (let k = 0; k < 16; k++) { x.beginPath(); x.arc(k * 84 + (r % 2) * 42 - 20, r * 84, 21, 0, 7); x.fillStyle = "#ff9dc6"; x.fill(); }
+    const L = [[.28, "#fff"], [.12, "#7a1b57"]]; t("0〜7、どれだと思う？", 600, 76, 84, "#fff36b", 1120, L); box(120, 142, 960, 100, 50, "#7a1b57"); p(T2, 600, 194, 62, "#fff", 900); cards(262, "#7a1b57", 54); p("1号艇が今週7日で勝つ数を当ててね　答えは日曜の夜", 600, 633, 38, "#7a1b57", 1140); }
+  if (n === 4) { /* 黒と金：左に手順、右に見出し */
+    fill(grad(["#26210f", "#0a0a0c", "#050506"])); [[760, 20], [930, 0], [1100, 20]].forEach(([X, d], i) => { const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "rgba(255,214,110,.42)"); g.addColorStop(1, "rgba(255,214,110,0)"); poly(g, [[X - 14, 0], [X + 14, 0], [X + 150 + (i - 1) * 130, H], [X - 150 + (i - 1) * 130, H]]); });
+    const au = x.createLinearGradient(0, 20, 0, 560); ["#fff6c8", "#f3c04b", "#fff0b0", "#c98a1c", "#ffe9a0"].forEach((v, i) => au.addColorStop(i / 4, v)); const L = [[.16, "#2a1c00"]];
+    side(934, au, "#fff", L); box(712, 374, 444, 190, 14, null, "#f3c04b", 6); p("当てた5名に", 934, 418, 44, "#fff", 420); p("PayPay 500円分", 934, 498, 62, "#ffe08a", 420); rows(24, "#c98a1c", 14); foot(598, 77, "#f3c04b", "#1a1200"); }
+  if (n === 5) { /* 6艇の色：手順が上、見出しが下 */
+    ["#ffffff", "#1b1b1b", "#e60012", "#0068b7", "#ffd900", "#00a051"].forEach((v, i) => { poly(v, [[i * 236 - 130, 0], [i * 236 + 107, 0], [i * 236 + 47, H], [i * 236 - 190, H]]); }); x.fillStyle = "rgba(255,255,255,.16)"; x.fillRect(0, 0, W, H);
+    cards(22, INK, 14); box(0 - 20, 364, 1240, 232, 0, "rgba(10,14,30,.93)"); p("白い1号艇は、7日で何勝？", 600, 424, 80, "#fff", 1130); p(T2, 600, 530, 80, "#ffd900", 1130); foot(596, 79, "#fff", INK); }
+  if (n === 6) { /* 掲示板 */
+    fill("#0d3b2a"); x.strokeStyle = "rgba(255,255,255,.09)"; x.lineWidth = 2; for (let k = 0; k <= W; k += 40) { x.beginPath(); x.moveTo(k, 0); x.lineTo(k, H); x.stroke(); } for (let k = 0; k <= H; k += 40) { x.beginPath(); x.moveTo(0, k); x.lineTo(W, k); x.stroke(); }
+    p("1号艇　今週の勝ち数は？", 330, 56, 44, "#fff", 600); ["月", "火", "水", "木", "金", "土", "日"].forEach((v, i) => { const X = 26 + i * 88; box(X, 96, 80, 146, 12, "#071f16", "#d8f5e6", 4); p(v, X + 40, 126, 32, "#9be0bd"); p("?", X + 40, 192, 68, "#ffe600"); });
+    box(664, 22, 512, 220, 18, "#ffe600", "#fff", 7); p("当てた5名に", 920, 78, 56, INK, 470); p("PayPay 500円分", 920, 174, 72, RD, 480); cards(268, "#071f16", 18); foot(608, 67, "#071f16", "#ffe600"); }
   return c.toDataURL("image/jpeg", .88);
 }
 /* ON/OFFボタンの見た目。v513 どこからでも使えるように外へ出した（中にあったため、企画の行がある画面が表示できなかった） */
@@ -3030,6 +3079,27 @@ function syusiRow_(screen) {
   wrap.appendChild(b); wrap.appendChild(out); return wrap;
 }
 /* v539 毎日の企画：全国で最も堅いレースを毎日1つ選んだら、100日で何勝できるのか。入切は kv sen_on:<アカウント>（無ければオン） */
+/* v550 あるある投稿。入切は kv aru_on:<アカウント>（無ければオン） */
+function aruRow_(screen) {
+  const sn = String(screen || "").replace(/^@/, ""), key = "aru_on:" + sn;
+  const wrap = document.createElement("div"); wrap.style.cssText = "margin-top:8px;padding-top:8px;border-top:1px solid var(--border)";
+  const top = document.createElement("div"); top.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:10px";
+  const lbl = document.createElement("div"); lbl.style.cssText = "font-size:12.5px;line-height:1.5";
+  lbl.innerHTML = 'あるある投稿<br><span class="muted" style="font-size:12.5px">競艇の「あるある」を女性の話し方で出します。1日1本、夜です。たまに返信欄で、100日企画や危険なレースを案内します</span>';
+  const sw = document.createElement("button"); sw.setAttribute("aria-label", "あるある投稿の入切"); let on = true;
+  const paint = () => { sw.textContent = on ? "ON" : "OFF"; sw.style.cssText = toggleCss_(on); sw.setAttribute("aria-pressed", on ? "true" : "false"); };
+  paint(); sw.disabled = true;
+  kvGet(key, true).then((v) => { on = String(v) !== "false"; paint(); sw.disabled = false; }).catch(() => { sw.disabled = false; });
+  sw.onclick = async () => {
+    const next = !on; sw.disabled = true;
+    const { error } = await sb.from("kv_store").upsert({ key, value: next, updated_at: new Date().toISOString() });
+    sw.disabled = false;
+    if (error) { toast("保存できませんでした：" + error.message, "err"); return; }
+    on = next; paint(); toast("あるある投稿を" + (on ? "オンにしました" : "オフにしました"), "ok");
+  };
+  top.appendChild(lbl); top.appendChild(sw); wrap.appendChild(top);
+  return wrap;
+}
 function senRow_(screen) {
   const sn = String(screen || "").replace(/^@/, ""), key = "sen_on:" + sn;
   const wrap = document.createElement("div"); wrap.style.cssText = "margin-top:8px;padding-top:8px;border-top:1px solid var(--border)";
@@ -3076,23 +3146,24 @@ function kikakuRow_(screen) {
   const wrap = document.createElement("div"); wrap.className = "kk-row"; wrap.style.cssText = "margin-top:8px;padding-top:8px;border-top:1px solid var(--border)";
   const top = document.createElement("div"); top.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:10px";
   const lbl = document.createElement("div"); lbl.style.cssText = "font-size:12.5px;line-height:1.5";
-  lbl.innerHTML = 'オート企画（毎日募集・金曜に締切）<br><span class="muted" style="font-size:12.5px">フォロー＋リポストで参加、PayPay 2,000円分を1名に。毎日1本、文を変えて募集し、金曜20時に締め切ります。選ぶのと送るのは、ご自身でお願いします</span>';
+  lbl.innerHTML = 'オート企画（今週何勝するか当てる）<br><span class="muted" style="font-size:12.5px">100日企画の1週間の勝ち数を当てた人から、5名にPayPay 500円分。参加はフォロー＋リポスト＋数字の返信です。月曜のお昼に募集し、日曜の夜に答えを出します。選ぶのと送るのは、ご自身でお願いします</span>';
   const sw = document.createElement("button"); sw.type = "button"; sw.disabled = true; sw.setAttribute("aria-label", "オート企画の入切");
   const stat = document.createElement("div"); stat.className = "desc"; stat.style.cssText = "margin-top:8px;font-size:12.5px"; stat.textContent = "読み込んでいます…";
   let s = null;
   const paint = () => {
     sw.textContent = s && s.on ? "ON" : "OFF"; sw.style.cssText = toggleCss_(!!(s && s.on)) + ";flex-shrink:0"; if (!s) return;
-    const c = s.cur, live = c && c.status === "open" && !c.closed;
-    if (live) { const d = new Date(c.endAt); stat.textContent = "受付中です。締切は" + (d.getMonth() + 1) + "/" + d.getDate() + " " + d.getHours() + "時" + (s.on ? "。次の回は土曜20時から" : "。この回で終わります"); }
-    else stat.textContent = s.on ? "動いています。次の20時から募集が始まります（金曜は土曜20時から）" : "止まっています";
+    const c = s.cur, live = c && c.status === "open" && (c.v === 2 || !c.closed);
+    if (live && c.v === 2) { const d = new Date(c.endAt), en = Date.now() < d.getTime(); stat.textContent = (en ? "受付中です。締切は" + (d.getMonth() + 1) + "/" + d.getDate() + " " + d.getHours() + ":" + String(d.getMinutes()).padStart(2, "0") : "受付は終わりました。日曜の夜に答えを出します") + (s.on ? "" : "。この回で終わります"); }
+    else if (live) stat.textContent = "前の形（2,000円を1名）の回が受付中です。締切まで出して終わります";
+    else stat.textContent = (c && c.v === 2 && c.status === "closed" ? "前回の答えは" + c.W + "勝でした。当てた方から5名を選んでください。" : "") + (s.on ? "動いています。次の月曜のお昼に募集します（100日企画投稿がオンの時だけ）" : "止まっています");
   };
   paint(); top.appendChild(lbl); top.appendChild(sw); wrap.appendChild(top); wrap.appendChild(stat);
   edgeFetch_("kikakuGet", { screen_name: sn }).then((r) => { s = r; sw.disabled = false; paint(); }).catch((e) => { stat.textContent = /unknown|実行できない/.test(e.message || "") ? "worker を v110 に差し替えると使えます" : "読み込めませんでした：" + (e.message || "通信エラー"); });
   sw.onclick = async () => {
     const on = !s.on;
-    if (on && !confirm("@" + sn + " から毎日、企画の募集を投稿します。毎週1名に2,000円の送金が必要です。はじめますか？")) return;
+    if (on && !confirm("@" + sn + " から毎週月曜に、企画の募集を投稿します。オンの間は、毎週5名に500円（合計2,500円）の送金が必要です。はじめますか？")) return;
     sw.disabled = true;
-    try { s = await edgeFetch_("kikakuSet", Object.assign({ screen_name: sn, on }, on ? { img: kikakuImage_() } : {})); toast(on ? "企画をはじめました" : (s.cur && !s.cur.closed ? "次の回から止めます。受付中の回は締切まで出ます" : "企画を止めました")); }
+    try { if (on) for (let i = 0; i < 7; i++) { stat.textContent = "画像を保存しています（" + (i + 1) + "／7）"; const g = await edgeFetch_("kikakuSet", { screen_name: sn, no: i, img: kikakuImage_(i) }); if (!g || g.ok !== true || g.ver) throw new Error("worker を v208 に差し替えてください"); } s = await edgeFetch_("kikakuSet", { screen_name: sn, on }); toast(on ? "企画をはじめました" : (s.cur && s.cur.status === "open" ? "次の回から止めます。受付中の回は締切まで出ます" : "企画を止めました")); }
     catch (e) { toast("切り替えられませんでした：" + (e.message || "通信エラー"), "err"); }
     sw.disabled = false; paint();
   };
@@ -3102,8 +3173,8 @@ function kikakuRow_(screen) {
   b.onclick = () => {
     if (o.firstChild) { o.innerHTML = ""; b.textContent = "投稿内容のサンプルを見る"; return; }
     b.textContent = "サンプルを閉じる";
-    const im = document.createElement("img"); im.src = kikakuImage_(); im.alt = "募集の画像"; im.style.cssText = "display:block;width:100%;max-width:420px;border-radius:10px;margin-top:8px"; o.appendChild(im);
-    [["募集（画像つき・20時）", "2,000円分のPayPayを1名に送ります。\n\n@" + sn + " をフォロー\nこの投稿をリポスト\n\nこの2つだけ。金曜20時に締め切って、1名を選びます。"], ["毎日の募集（文は毎日変わります）", "コメントは無しで大丈夫です。\n下の投稿をリポストした人から選びます。"], ["金曜12時", "今夜20時で締め切ります。\n下の投稿をリポストした人の中から、1名に送ります。"], ["金曜20時", "締め切りました。\nこの中から1名を選んで、このアカウントからDMを送ります。"]].forEach(([t, x]) => {
+    const gd = document.createElement("div"); gd.style.cssText = "display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:8px"; for (let i = 0; i < 7; i++) { const im = document.createElement("img"); im.src = kikakuImage_(i); im.alt = "募集の画像 " + (i + 1); im.style.cssText = "display:block;width:100%;border-radius:8px"; gd.appendChild(im); } o.appendChild(gd);
+    [["月曜のお昼（募集・画像は7種類を順番に）", "全国で一番堅いレースを毎日1つ選んで、100日で何勝できるか数えてるよ\n\n今週の7日間、1号艇は何勝すると思う？\n\nフォロー＆リポストして、0〜7の数字を返信してね\n当てた人の中から5名にPayPay 500円分🎁\n\nしめきりは今日の20:30\n※1人1アカウントまで"], ["毎晩（100日企画の結果に1行足します）", "今週は3勝"], ["日曜の夜（答え）", "今週の答えは【5勝】でした\n\n7レースで5勝2敗。5って返信してくれた人、おめでとう👏\n\nこの中から5名を選んで、このアカウントからDMするね\n\n似た名前のアカウントからのDMには、返事しないでね"]].forEach(([t, x]) => {
       const d = document.createElement("div"); d.style.cssText = "margin-top:8px;padding:10px;border:1px solid var(--border);border-radius:9px;font-size:12.5px;line-height:1.65;white-space:pre-wrap";
       const h = document.createElement("div"); h.style.cssText = "font-weight:800;color:var(--accent2);margin-bottom:3px"; h.textContent = t; d.appendChild(h); d.appendChild(document.createTextNode(x)); o.appendChild(d);
     });
@@ -11361,6 +11432,7 @@ BUILDERS.clients = (el) => {
         d.appendChild(kikakuRow_(c.screen_name));   // v503 毎日募集・金曜に締切の企画
         d.appendChild(senRow_(c.screen_name));   // v539
         d.appendChild(kikenRow_(c.screen_name));   // v543
+        d.appendChild(aruRow_(c.screen_name));   // v550
         d.appendChild(syusiRow_(c.screen_name));   // v536 昨日の収支報告
         d.appendChild(autoFeatureRow(c.screen_name, "weekly", "1週間の収支報告", "日曜の夜に、直近7日がプラスの時だけ投稿します。大きかった的中と、回収率、プラスの金額を書きます", "linear-gradient(135deg,#00e5ff,#3DFFA8)", true));
         addM(autoFeatureRow(c.screen_name, "yosou", "オート無料予想(人気順)", "毎日、締切が近いレースを人気順ロジックで自動予想して締切15分前に投稿", "linear-gradient(135deg,#00e5ff,#a855f7)"));
@@ -15479,7 +15551,14 @@ BUILDERS.talk = (el) => TALK.build(el);
       const box = document.createElement("div"); el.appendChild(box);
       const state = { rows: [], sel: "", picked: false, pickDay: "", conf: {}, loaded: false, err: null, busy: false, v2: true, v3: true };
       const card = (parent, html) => { const d = document.createElement("div"); d.className = "card"; d.style.cssText = "padding:14px;margin-top:12px;font-size:14px;line-height:1.75"; if (html) d.innerHTML = html; (parent || box).appendChild(d); return d; };
-      const mk = (tag, css, text, parent) => { const n = document.createElement(tag); if (css) n.style.cssText = css; if (text != null) n.textContent = text; if (parent) parent.appendChild(n); return n; };
+      /* v546：画面の番号を、動画の下に出る番号（出す順 1・2・3）にそろえる。中の番号（保存・作成の指示）は変えない。
+         中の番号 2（15時・買ったらどうなる）＝1投稿目／3（17時・知らなきゃ損する話）＝2投稿目／1（19時・明日のレース）＝3投稿目。いままでは画面だけ別の番号で、動画と文章を取りちがえる作りだった */
+      const DN = { 1: 3, 2: 1, 3: 2, 4: 2 }, DN_ORDER = [2, 3, 1];
+      const dnTxt = (s) => (typeof s !== "string" ? s : s.replace(/([1-4])(?=投稿目)/g, (_, n) => DN[n]).replace(/投稿([1-3](?:・[1-3])*)(?=の自動作成|の作り直し)/g, (_, x) => "投稿" + x.split("・").map((n) => DN[n]).sort().join("・")).replace(/(^|[^\d.:\/])0([1-3])(?=『|は|が|の画像|を|（|）|だけ|＋)/g, (_, p, n) => p + "0" + DN[n]));
+      const dnFile = (n) => String(n || "").replace(/_p([124])_/, (_, x) => "_" + DN[x] + "投稿目_");
+      /* まとめてのzip：中のファイル名の p1・p2・p4 を、出す順の番号に直す（同じ長さなので、名前の所だけ書きかえる） */
+      const dnZip = async (f) => { try { const b = new Uint8Array(await f.arrayBuffer()), M = { 49: 51, 50: 49, 52: 50 }; for (let i = 0; i < b.length - 60; i++) { if (b[i] !== 80 || b[i + 1] !== 75) continue; const o = b[i + 2] === 3 && b[i + 3] === 4 ? 30 : b[i + 2] === 1 && b[i + 3] === 2 ? 46 : 0; if (o && b[i + o + 10] === 95 && b[i + o + 11] === 112 && b[i + o + 13] === 95 && M[b[i + o + 12]]) b[i + o + 12] = M[b[i + o + 12]]; } return new File([b], f.name, { type: "application/zip" }); } catch (e) { return f; } };
+      const mk = (tag, css, text, parent) => { const n = document.createElement(tag); if (css) n.style.cssText = css; if (text != null) n.textContent = dnTxt(text); if (parent) parent.appendChild(n); return n; };
       const btn = (label, cls, parent) => { const b = mk("button", "flex:1 1 auto;min-width:120px;min-height:46px;font-size:14px", label, parent); b.type = "button"; b.className = "mini " + (cls || ""); return b; };
       const pill = (text, color, parent) => mk("span", "display:inline-block;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:700;color:#fff;background:" + color + ";vertical-align:middle", text, parent);
 
@@ -15512,7 +15591,7 @@ BUILDERS.talk = (el) => TALK.build(el);
               const t = a && socialTextOf(a, a.role || SOC_ROLE[a.post === 4 ? 3 : a.post] || "A");
               if (!t) return;
               const pend = a.status === "pending";
-              if (!o[a.post] || (o[a.post].pending && !pend)) o[a.post] = { text: String(t), pending: pend };          // 画像にした記事の文章を優先（確認待ちの記事は、ほかに無いときだけ）
+              if (!o[a.post] || (o[a.post].pending && !pend)) o[a.post] = { text: String(t), pending: pend, safe: (a.review && a.review.social && a.review.social.safe) || null };          // 画像にした記事の文章を優先（確認待ちの記事は、ほかに無いときだけ）
             });
             return o;
           }).catch((e) => { delete socCache[k]; return { _err: e }; });
@@ -15536,19 +15615,19 @@ BUILDERS.talk = (el) => TALK.build(el);
         mk("div", "font-size:13px;font-weight:800", "投稿文をコピー（文章＋ハッシュタグを、1回で）", wrap);
         const row = mk("div", "display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:6px", "", wrap);
         const note = mk("div", "font-size:12px;color:var(--muted);margin-top:4px;display:none", "", wrap);
-        const lab = (b, n, t) => { b.textContent = n + "投稿目\n" + t; };
-        const bs = [1, 2, 3].map((n) => {
+        const lab = (b, n, t) => { b.textContent = dnTxt(n + "投稿目\n") + t; };
+        const bs = DN_ORDER.map((n) => {
           const b = mk("button", "min-height:54px;font-size:14px;font-weight:800;line-height:1.35;padding:6px 4px;white-space:pre-line;min-width:0", "", row);
           b.type = "button"; b.className = "mini cyan"; b.disabled = true; b.setAttribute("data-post-copy", String(n)); lab(b, n, "…"); return b;
         });
         loadSocial(d, stamp).then((o) => {
           bs.forEach((b, i) => {
-            const n = i + 1, sv = o && o[SOC_POST[n]];
+            const n = DN_ORDER[i], sv = o && o[SOC_POST[n]];
             if (sv) {
               b.disabled = false; lab(b, n, "コピー");
               const mark = () => { lab(b, n, "✓ コピーしました"); b.style.outline = "2px solid #2f9e5b"; setTimeout(() => { if (b.isConnected) { lab(b, n, "コピー"); b.style.outline = ""; } }, 2500); };
               if (Date.now() - (copiedAt[d + "|" + n] || 0) < 2500) mark();
-              b.onclick = async () => { if (await copyText(sv.text, "")) { copiedAt[d + "|" + n] = Date.now(); mark(); toast(n + "投稿目の文をコピーしました" + (sv.pending ? "（確認待ちの記事の文です）" : "")); } };
+              b.onclick = async () => { if (await copyText(sv.text, "")) { copiedAt[d + "|" + n] = Date.now(); mark(); toast(DN[n] + "投稿目の文をコピーしました" + (sv.pending ? "（確認待ちの記事の文です）" : "")); } };
             } else if (o && o._err) { lab(b, n, "読めません"); }
             else { lab(b, n, "なし"); }
           });
@@ -15633,7 +15712,7 @@ BUILDERS.talk = (el) => TALK.build(el);
         state.busy = true; if (b) b.disabled = true;
         try {
           await rest("rpc/journal_run_post", { method: "POST", body: JSON.stringify({ p_date: state.sel, p_post: n }) });
-          toast(n + "投稿目だけの作り直しを始めました。" + (n === 1 || n === 2 ? "リール（動画）もあるため、" : "") + "5〜10分ほどかかります。進み具合はこの画面に出ます（ほかの投稿はそのままです）");
+          toast(DN[n] + "投稿目だけの作り直しを始めました。" + (n === 1 || n === 2 ? "リール（動画）もあるため、" : "") + "5〜10分ほどかかります。進み具合はこの画面に出ます（ほかの投稿はそのままです）");
           setTimeout(() => load(true), 4000);
         } catch (e) {
           if (e && e.code === "missing") toast("1つだけ作り直すには、追加SQL（journal_v12）を Supabase の SQL Editor で1回実行してください", "err");
@@ -15722,7 +15801,7 @@ BUILDERS.talk = (el) => TALK.build(el);
             let zbusy = false;
             a.onclick = async (ev) => {
               ev.preventDefault(); if (zbusy) return; zbusy = true; const t0 = a.textContent; a.textContent = "ダウンロード中…";
-              try { const f = await fetchFile(r.zip_url, d + "_BOATRACE_JOURNAL.zip", "application/zip"); downloadBlob(f); markDownloaded("images", r); }
+              try { const f = await dnZip(await fetchFile(r.zip_url, d + "_BOATRACE_JOURNAL.zip", "application/zip")); downloadBlob(f); markDownloaded("images", r); }
               catch (e) { toast("ダウンロードに失敗しました。もう一度お試しください", "err"); }
               zbusy = false; a.textContent = t0;
             };
@@ -15732,7 +15811,7 @@ BUILDERS.talk = (el) => TALK.build(el);
             sv.onclick = async () => {
               sv.disabled = true; const t0 = sv.textContent; sv.textContent = "準備しています…";
               try {
-                const files = await Promise.all(imgs.map((x) => fetchFile(x.url, x.name, isMp4(x) ? "video/mp4" : "image/jpeg")));
+                const files = await Promise.all(imgs.map((x) => fetchFile(x.url, dnFile(x.name), isMp4(x) ? "video/mp4" : "image/jpeg")));
                 const res = await saveFiles(files);
                 if (res === "unsupported") toast("この端末では、まとめて写真に保存できません。zipで保存してください", "err");
                 else if (res !== "cancel") { toast("共有メニューから『画像を保存』を選んでください"); if (res === "shared" || res === "downloaded") markDownloaded("images", r); }
@@ -15749,8 +15828,9 @@ BUILDERS.talk = (el) => TALK.build(el);
         const p2ro = !!(posts.p2 && posts.p2.reel_only);
         const newScheme = p2ro || !!(posts.p4 && posts.p4.style) || !!(state.conf && state.conf.article_style != null);
         /* 1投稿目・2投稿目 */
+        const gOf = {};
         const group = (n, title, post, items, info) => {
-          const g = mk("div", "margin-top:16px;padding-top:12px;border-top:1px solid rgba(127,127,127,.25)", "", c);
+          const g = mk("div", "margin-top:16px;padding-top:12px;border-top:1px solid rgba(127,127,127,.25)", "", c); gOf[n] = g;
           const h = mk("div", "display:flex;align-items:center;gap:8px;flex-wrap:wrap", "", g);
           mk("div", "font-weight:800;font-size:15px", n + "投稿目　" + title, h);
           const nowOnly = Array.isArray(r.audit_only) ? r.audit_only.map(Number) : null;             // v3.12.2：投稿ごとに作っているときは、いま作っている投稿だけが『作成中』
@@ -15820,7 +15900,7 @@ BUILDERS.talk = (el) => TALK.build(el);
               sv.onclick = async () => {
                 sv.disabled = true;
                 try {
-                  const f = await fetchFile(x.url, x.name, isVid ? "video/mp4" : "image/jpeg"); const res = await saveFiles([f]);
+                  const f = await fetchFile(x.url, dnFile(x.name), isVid ? "video/mp4" : "image/jpeg"); const res = await saveFiles([f]);
                   if (res === "shared") toast(isVid ? "共有メニューから『ビデオを保存』を選んでください" : "共有メニューから『画像を保存』を選んでください");
                   if (isVid && (res === "shared" || res === "downloaded")) {                                // v3.6.1：リールは画像と別に印を付ける（リールだけ消える）。v3.12.0：リールが2本（1投稿目・2投稿目）あるときは、2本とも保存してから印を付ける
                     const reels = imgs.filter(isMp4).map((y) => y.name), gotR = savedAdd(d, r.started_at || "", x.name), leftR = reels.filter((nm) => gotR.indexOf(nm) < 0).length;
@@ -15837,6 +15917,15 @@ BUILDERS.talk = (el) => TALK.build(el);
                 sv.disabled = false;
               };
             });
+          }
+          if (items.length) {                                               // v546：この投稿の動画・画像と必ず組になるコピーボタン
+            const cw = mk("div", "margin-top:10px", "", g), cb = mk("button", "width:100%;min-height:48px;font-size:14px;font-weight:800", n + "投稿目の文をコピー（上の" + (items.some(isMp4) ? "動画" : "画像") + "とセット）", cw), pv = mk("div", "font-size:12px;color:var(--muted);margin-top:4px;line-height:1.5", "", cw);
+            cb.type = "button"; cb.className = "mini cyan"; cb.disabled = true; cb.setAttribute("data-own-copy", String(n));
+            loadSocial(d, r.started_at || "").then((o) => { const sv = o && !o._err && o[SOC_POST[n]]; if (!sv) { cb.textContent = "この投稿の文は、まだありません"; return; } cb.disabled = false; pv.textContent = "文のはじまり：" + sv.text.split("\n").filter(Boolean)[0].slice(0, 40);
+              /* v547：投稿前の確認。言い方の検査は作成サービス v3.35.0 が付ける（無い日は出さない） */
+              const sb0 = mk("div", "margin-top:8px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;font-size:12.5px;line-height:1.7", "", cw); mk("div", "font-weight:800", "投稿前の確認", sb0);
+              if (sv.safe) mk("div", "color:" + (sv.safe.ok ? "#2f9e5b" : "#d14b4b"), sv.safe.ok ? "言い方の検査：問題ありません" : "直した方がよい言葉があります：" + (sv.safe.hits || []).map((x) => "「" + x[1] + "」（" + x[0] + "）").join("、"), sb0);
+              mk("div", "", "投稿画面で「AIラベルを追加」をオンにしてください（背景に、AIで作った写真を使っているためです）", sb0); cb.onclick = async () => { if (await copyText(sv.text, "")) toast(DN[n] + "投稿目の文をコピーしました"); }; });
           }
           return g;
         };
@@ -15865,7 +15954,7 @@ BUILDERS.talk = (el) => TALK.build(el);
         })();
         const edNote3 = p2ro ? edNote.replace(/。?今日は分析ページで作りました/g, "") : "";                       // v3.20.3：記事は3投稿目の1本だけ。AI編集長の注記は、3投稿目の欄に出す
         const title3 = "今日の知らなきゃ損する話（" + (p4.style === "aruaru" ? "あるある型" : (p4.style === "normal" ? "普通・初心者向け" : "記事B・初心者向け")) + "）";
-        group(2, "本日の勝負の裏側" + (p2ro ? "（リールだけ）" : (ed && ed.ok ? "（記事A：AI編集長）" : "")), p2, i2, info2 + (p2ro ? "" : edNote));
+        group(2, "1日追いかけた／本日の勝負の裏側" + (p2ro ? "（リールだけ）" : (ed && ed.ok ? "（記事A：AI編集長）" : "")), p2, i2, info2 + (p2ro ? "" : edNote));
         if (p4.ok || i4.length) group(3, title3, p4.ok ? p4 : { ok: !!i4.length }, i4, (p4.headline ? "見出し：" + p4.headline + (p4.hook && p4.hook !== p4.headline ? "　フック：" + p4.hook : "") : "") + edNote3);
         else if (ed || (state.conf && state.conf.editor !== "false")) {        // v3.4.2：03 が無い日も枠を出し、理由を言う（ボス『今日の知らなきゃ損する話どこいったん？』）
           const pB = ed ? (ed.pending || []).find((x) => x.role === "B") : null;
@@ -15883,6 +15972,7 @@ BUILDERS.talk = (el) => TALK.build(el);
           group(3, newScheme ? "今日の知らなきゃ損する話（" + (state.conf && state.conf.article_style === "normal" ? "普通・初心者向け" : "あるある型") + "）" : "今日の知らなきゃ損する話（記事B・初心者向け）", { ok: false, reason: why }, [], "");
         }
 
+        DN_ORDER.forEach((n) => { if (gOf[n]) c.appendChild(gOf[n]); });         // v546：出す順（1・2・3投稿目）に並べる
         /* AI編集長の記事の中身（フック・本文・点数の理由）。確認待ちの記事もここで読める（v3.0.5） */
         const ab = mk("div", "margin-top:14px;padding-top:12px;border-top:1px solid rgba(127,127,127,.25)", "", c);
         const abBtn = btn("AI編集長の記事を読む（フック・本文・点数の理由）", "cyan", ab); abBtn.style.width = "100%";
@@ -16128,7 +16218,7 @@ BUILDERS.talk = (el) => TALK.build(el);
             const lt = line(PH_NAME[n] + "を作る時刻： " + cur0);
             const rt = mk("input", "width:100%;margin-top:8px;min-height:36px", "", lt); rt.type = "range"; rt.min = "360"; rt.max = "1430"; rt.step = "10";
             const m0 = /^(\d+):(\d+)$/.exec(cur0); rt.value = String(m0 ? +m0[1] * 60 + +m0[2] : 1140);
-            rt.oninput = () => { lt.firstChild.textContent = PH_NAME[n] + "を作る時刻： " + fmt(+rt.value); };
+            rt.oninput = () => { lt.firstChild.textContent = dnTxt(PH_NAME[n]) + "を作る時刻： " + fmt(+rt.value); };
             rt.onchange = () => { f[key] = fmt(+rt.value); setConf(key, f[key]); };
           });
           mk("div", "font-size:12px;color:var(--muted);margin-top:6px", "06:00〜23:50 で選べます（既定：本日の勝負の裏側15:00／今日の知らなきゃ損する話17:00／明日のレースの考察19:00）。出走表や結果が出そろっていないときは、30分後・1時間後にもう一度取りに行きます（3回まで）。投稿の文章や画像には時刻を書かず、『毎日更新』と出ます。", c);
