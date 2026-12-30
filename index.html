@@ -1864,7 +1864,7 @@ function followPaceHtml_() {
 
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
 const $ = (id) => document.getElementById(id);
-const APP_VERSION = "559";
+const APP_VERSION = "560";
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
 /* エラーメッセージ(error_msg)を人間語の「原因＋対処」に翻訳する。
@@ -3096,6 +3096,27 @@ function aruRow_(screen) {
     sw.disabled = false;
     if (error) { toast("保存できませんでした：" + error.message, "err"); return; }
     on = next; paint(); toast("あるある投稿を" + (on ? "オンにしました" : "オフにしました"), "ok");
+  };
+  top.appendChild(lbl); top.appendChild(sw); wrap.appendChild(top);
+  return wrap;
+}
+/* v560 診断の投稿。入切は kv shd_on:<アカウント>（無ければオン） */
+function shdRow_(screen) {
+  const sn = String(screen || "").replace(/^@/, ""), key = "shd_on:" + sn;
+  const wrap = document.createElement("div"); wrap.style.cssText = "margin-top:8px;padding-top:8px;border-top:1px solid var(--border)";
+  const top = document.createElement("div"); top.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:10px";
+  const lbl = document.createElement("div"); lbl.style.cssText = "font-size:12.5px;line-height:1.5";
+  lbl.innerHTML = '診断の投稿<br><span class="muted" style="font-size:12.5px">「何個当てはまった？」と聞く、5つの箇条書きの投稿です。2〜3日に1本、夜の22時前後に出します</span>';
+  const sw = document.createElement("button"); sw.setAttribute("aria-label", "診断の投稿の入切"); let on = true;
+  const paint = () => { sw.textContent = on ? "ON" : "OFF"; sw.style.cssText = toggleCss_(on); sw.setAttribute("aria-pressed", on ? "true" : "false"); };
+  paint(); sw.disabled = true;
+  kvGet(key, true).then((v) => { on = String(v) !== "false"; paint(); sw.disabled = false; }).catch(() => { sw.disabled = false; });
+  sw.onclick = async () => {
+    const next = !on; sw.disabled = true;
+    const { error } = await sb.from("kv_store").upsert({ key, value: next, updated_at: new Date().toISOString() });
+    sw.disabled = false;
+    if (error) { toast("保存できませんでした：" + error.message, "err"); return; }
+    on = next; paint(); toast("診断の投稿を" + (on ? "オンにしました" : "オフにしました"), "ok");
   };
   top.appendChild(lbl); top.appendChild(sw); wrap.appendChild(top);
   return wrap;
@@ -11418,6 +11439,7 @@ BUILDERS.clients = (el) => {
         d.appendChild(senRow_(c.screen_name));   // v539
         d.appendChild(kikenRow_(c.screen_name));   // v543
         d.appendChild(aruRow_(c.screen_name));   // v550
+        d.appendChild(shdRow_(c.screen_name));   // v560
         d.appendChild(syusiRow_(c.screen_name));   // v536 昨日の収支報告
         d.appendChild(autoFeatureRow(c.screen_name, "weekly", "1週間の収支報告", "日曜の夜に、直近7日がプラスの時だけ投稿します。大きかった的中と、回収率、プラスの金額を書きます", "linear-gradient(135deg,#00e5ff,#3DFFA8)", true));
         addM(autoFeatureRow(c.screen_name, "yosou", "オート無料予想(人気順)", "毎日、締切が近いレースを人気順ロジックで自動予想して締切15分前に投稿", "linear-gradient(135deg,#00e5ff,#a855f7)"));
