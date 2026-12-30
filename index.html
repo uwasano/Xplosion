@@ -1864,7 +1864,7 @@ function followPaceHtml_() {
 
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
 const $ = (id) => document.getElementById(id);
-const APP_VERSION = "561";
+const APP_VERSION = "563";
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
 /* エラーメッセージ(error_msg)を人間語の「原因＋対処」に翻訳する。
@@ -3126,7 +3126,7 @@ function senRow_(screen) {
   const wrap = document.createElement("div"); wrap.style.cssText = "margin-top:8px;padding-top:8px;border-top:1px solid var(--border)";
   const top = document.createElement("div"); top.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:10px";
   const lbl = document.createElement("div"); lbl.style.cssText = "font-size:12.5px;line-height:1.5";
-  lbl.innerHTML = '100日企画投稿<br><span class="muted" style="font-size:12.5px">全国で最も堅いレースを毎日1つ選び、100日で何勝できるかを数えます。お昼に、買い目（2連単1点に1,000円）をツリーに付けて宣言し、レースのあとに結果と収支を出します。1日2本＋ツリー1本です</span>';
+  lbl.innerHTML = '100日企画投稿<br><span class="muted" style="font-size:12.5px">毎日18時ちょうどに、20時までに締切の全国のレースから一番堅い1つを選び、100日で何勝できるかを数えます。買い目（2連単1点に1,000円）はツリーに付け、レースのあとに結果と収支を出します。1日2本＋ツリー1本です</span>';
   const sw = document.createElement("button"); sw.setAttribute("aria-label", "100日企画投稿の入切"); let on = true;
   const paint = () => { sw.textContent = on ? "ON" : "OFF"; sw.style.cssText = toggleCss_(on); sw.setAttribute("aria-pressed", on ? "true" : "false"); };
   paint(); sw.disabled = true;
@@ -3171,7 +3171,7 @@ function kikakuRow_(screen) {
   const wrap = document.createElement("div"); wrap.className = "kk-row"; wrap.style.cssText = "margin-top:8px;padding-top:8px;border-top:1px solid var(--border)";
   const top = document.createElement("div"); top.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:10px";
   const lbl = document.createElement("div"); lbl.style.cssText = "font-size:12.5px;line-height:1.5";
-  lbl.innerHTML = 'オート企画（今週何勝するか当てる）<br><span class="muted" style="font-size:12.5px">100日企画の1週間の勝ち数を当てた人から、5名にPayPay 500円分。参加はフォロー＋リポスト＋数字の返信です。月曜のお昼に募集し、日曜の夜に答えを出します。選ぶのと送るのは、ご自身でお願いします</span>';
+  lbl.innerHTML = 'オート企画（今週何勝するか当てる）<br><span class="muted" style="font-size:12.5px">100日企画の1週間の勝ち数を当てた人から、5名にPayPay 500円分。参加はフォロー＋リポスト＋数字の返信です。月曜のお昼に募集（しめきりは18時）し、日曜の夜に答えを出します。選ぶのと送るのは、ご自身でお願いします</span>';
   const sw = document.createElement("button"); sw.type = "button"; sw.disabled = true; sw.setAttribute("aria-label", "オート企画の入切");
   const stat = document.createElement("div"); stat.className = "desc"; stat.style.cssText = "margin-top:8px;font-size:12.5px"; stat.textContent = "読み込んでいます…";
   let s = null;
@@ -3206,7 +3206,7 @@ function kikakuRow_(screen) {
     if (o.firstChild) { o.innerHTML = ""; b.textContent = "投稿内容のサンプルを見る"; return; }
     b.textContent = "サンプルを閉じる";
     const gd = document.createElement("div"); gd.style.cssText = "display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:8px"; for (let i = 0; i < 7; i++) { const im = document.createElement("img"); im.src = kikakuImage_(i); im.alt = "募集の画像 " + (i + 1); im.style.cssText = "display:block;width:100%;border-radius:8px"; gd.appendChild(im); } o.appendChild(gd);
-    [["月曜のお昼（募集・画像は7種類を順番に）", "全国で一番堅いレースを毎日1つ選んで、100日で何勝できるか数えてるよ\n\n今週の7日間、1号艇は何勝すると思う？\n\nフォロー＆リポストして、0〜7の数字を返信してね\n当てた人の中から5名にPayPay 500円分🎁\n\nしめきりは今日の20:30\n※1人1アカウントまで"], ["毎晩（100日企画の結果に1行足します）", "今週は3勝"], ["日曜の夜（答え）", "今週の答えは【5勝】でした\n\n7レースで5勝2敗。5って返信してくれた人、おめでとう👏\n\nこの中から5名を選んで、このアカウントからDMするね\n\n似た名前のアカウントからのDMには、返事しないでね"]].forEach(([t, x]) => {
+    [["月曜のお昼（募集・画像は7種類を順番に）", "毎日18時に、堅いレースを1つ選んで、100日で何勝できるか数えてるよ\n\n今週の7日間、1号艇は何勝すると思う？\n\nフォロー＆リポストして、0〜7の数字を返信してね\n当てた人の中から5名にPayPay 500円分🎁\n\nしめきりは今日の18:00\n※1人1アカウントまで"], ["毎晩（100日企画の結果に1行足します）", "今週は3勝"], ["日曜の夜（答え）", "今週の答えは【5勝】でした\n\n7レースで5勝2敗。5って返信してくれた人、おめでとう👏\n\nこの中から5名を選んで、このアカウントからDMするね\n\n似た名前のアカウントからのDMには、返事しないでね"]].forEach(([t, x]) => {
       const d = document.createElement("div"); d.style.cssText = "margin-top:8px;padding:10px;border:1px solid var(--border);border-radius:9px;font-size:12.5px;line-height:1.65;white-space:pre-wrap";
       const h = document.createElement("div"); h.style.cssText = "font-weight:800;color:var(--accent2);margin-bottom:3px"; h.textContent = t; d.appendChild(h); d.appendChild(document.createTextNode(x)); o.appendChild(d);
     });
