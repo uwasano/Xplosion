@@ -1864,7 +1864,7 @@ function followPaceHtml_() {
 
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
 const $ = (id) => document.getElementById(id);
-const APP_VERSION = "564";
+const APP_VERSION = "571";
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
 /* エラーメッセージ(error_msg)を人間語の「原因＋対処」に翻訳する。
@@ -3121,12 +3121,33 @@ function shdRow_(screen) {
   top.appendChild(lbl); top.appendChild(sw); wrap.appendChild(top);
   return wrap;
 }
+/* v567 数えて分かった話。入切は kv dat_on:<アカウント>（無ければオン） */
+function datRow_(screen) {
+  const sn = String(screen || "").replace(/^@/, ""), key = "dat_on:" + sn;
+  const wrap = document.createElement("div"); wrap.style.cssText = "margin-top:8px;padding-top:8px;border-top:1px solid var(--border)";
+  const top = document.createElement("div"); top.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:10px";
+  const lbl = document.createElement("div"); lbl.style.cssText = "font-size:12.5px;line-height:1.5";
+  lbl.innerHTML = '数えて分かった話<br><span class="muted" style="font-size:12.5px">公式の結果を毎晩ためて、「平均配当は当てにならない」「そろそろ来る、は本当か」のような、思い込みをくつがえす数字を自動で計算します。3日に1本、夕方に出します。結果が20日分たまるまでは出ません</span>';
+  const sw = document.createElement("button"); sw.setAttribute("aria-label", "数えて分かった話の入切"); let on = true;
+  const paint = () => { sw.textContent = on ? "ON" : "OFF"; sw.style.cssText = toggleCss_(on); sw.setAttribute("aria-pressed", on ? "true" : "false"); };
+  paint(); sw.disabled = true;
+  kvGet(key, true).then((v) => { on = String(v) !== "false"; paint(); sw.disabled = false; }).catch(() => { sw.disabled = false; });
+  sw.onclick = async () => {
+    const next = !on; sw.disabled = true;
+    const { error } = await sb.from("kv_store").upsert({ key, value: next, updated_at: new Date().toISOString() });
+    sw.disabled = false;
+    if (error) { toast("保存できませんでした：" + error.message, "err"); return; }
+    on = next; paint(); toast("数えて分かった話を" + (on ? "オンにしました" : "オフにしました"), "ok");
+  };
+  top.appendChild(lbl); top.appendChild(sw); wrap.appendChild(top);
+  return wrap;
+}
 function senRow_(screen) {
   const sn = String(screen || "").replace(/^@/, ""), key = "sen_on:" + sn;
   const wrap = document.createElement("div"); wrap.style.cssText = "margin-top:8px;padding-top:8px;border-top:1px solid var(--border)";
   const top = document.createElement("div"); top.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:10px";
   const lbl = document.createElement("div"); lbl.style.cssText = "font-size:12.5px;line-height:1.5";
-  lbl.innerHTML = '100日企画投稿<br><span class="muted" style="font-size:12.5px">毎日18時ちょうどに、20時までに締切の全国のレースから一番堅い1つを選び、100日で何勝できるかを数えます。買い目（2連単1点に1,000円）はツリーに付け、レースのあとに結果と収支を出します。1日2本＋ツリー1本です</span>';
+  lbl.innerHTML = '100日企画投稿<br><span class="muted" style="font-size:12.5px">毎日12時に全国から、1着と2着が一番当たりそうな1レースを決め、ここまでの成績と「今日は何時に発表」だけを出します。そのレースの締切の約45分前に、レースと買い目（2連単1点に1,000円）を発表し、レースのあとに結果と収支を出します。予想が当たった日だけを「勝ち」と数えます。1日3本＋ツリー1本です</span>';
   const sw = document.createElement("button"); sw.setAttribute("aria-label", "100日企画投稿の入切"); let on = true;
   const paint = () => { sw.textContent = on ? "ON" : "OFF"; sw.style.cssText = toggleCss_(on); sw.setAttribute("aria-pressed", on ? "true" : "false"); };
   paint(); sw.disabled = true;
@@ -3171,7 +3192,7 @@ function kikakuRow_(screen) {
   const wrap = document.createElement("div"); wrap.className = "kk-row"; wrap.style.cssText = "margin-top:8px;padding-top:8px;border-top:1px solid var(--border)";
   const top = document.createElement("div"); top.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:10px";
   const lbl = document.createElement("div"); lbl.style.cssText = "font-size:12.5px;line-height:1.5";
-  lbl.innerHTML = 'オート企画（今週何勝するか当てる）<br><span class="muted" style="font-size:12.5px">100日企画の1週間の勝ち数を当てた人から、5名にPayPay 500円分。参加はフォロー＋リポスト＋数字の返信です。月曜のお昼に募集（しめきりは18時）し、日曜の夜に答えを出します。選ぶのと送るのは、ご自身でお願いします</span>';
+  lbl.innerHTML = 'オート企画（今週何勝するか当てる）<br><span class="muted" style="font-size:12.5px">100日企画の1週間の勝ち数を当てた人から、5名にPayPay 500円分。参加はフォロー＋リポスト＋数字の返信です。月曜のお昼に募集（しめきりは、その日の発表の時刻）し、日曜の夜に答えを出します。選ぶのと送るのは、ご自身でお願いします</span>';
   const sw = document.createElement("button"); sw.type = "button"; sw.disabled = true; sw.setAttribute("aria-label", "オート企画の入切");
   const stat = document.createElement("div"); stat.className = "desc"; stat.style.cssText = "margin-top:8px;font-size:12.5px"; stat.textContent = "読み込んでいます…";
   let s = null;
@@ -3206,7 +3227,7 @@ function kikakuRow_(screen) {
     if (o.firstChild) { o.innerHTML = ""; b.textContent = "投稿内容のサンプルを見る"; return; }
     b.textContent = "サンプルを閉じる";
     const gd = document.createElement("div"); gd.style.cssText = "display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:8px"; for (let i = 0; i < 7; i++) { const im = document.createElement("img"); im.src = kikakuImage_(i); im.alt = "募集の画像 " + (i + 1); im.style.cssText = "display:block;width:100%;border-radius:8px"; gd.appendChild(im); } o.appendChild(gd);
-    [["月曜のお昼（募集・画像は7種類を順番に）", "毎日18時に、堅いレースを1つ選んで、100日で何勝できるか数えてるよ\n\n今週の7日間、1号艇は何勝すると思う？\n\nフォロー＆リポストして、0〜7の数字を返信してね\n当てた人の中から5名にPayPay 500円分🎁\n\nしめきりは今日の18:00\n※1人1アカウントまで"], ["毎晩（100日企画の結果に1行足します）", "今週は3勝"], ["日曜の夜（答え）", "今週の答えは【5勝】でした\n\n7レースで5勝2敗。5って返信してくれた人、おめでとう👏\n\nこの中から5名を選んで、このアカウントからDMするね\n\n似た名前のアカウントからのDMには、返事しないでね"]].forEach(([t, x]) => {
+    [["月曜のお昼（募集・画像は7種類を順番に）", "全国で一番堅いレースを毎日1つ選んで、100日で何勝できるか数えてるよ\n\n今週の7日間、1号艇は何勝すると思う？\n\nフォロー＆リポストして、0〜7の数字を返信してね\n当てた人の中から5名にPayPay 500円分🎁\n\nしめきりは今日の16:10\n※1人1アカウントまで"], ["毎晩（100日企画の結果に1行足します）", "今週は3勝"], ["日曜の夜（答え）", "今週の答えは【5勝】でした\n\n7レースで5勝2敗。5って返信してくれた人、おめでとう👏\n\nこの中から5名を選んで、このアカウントからDMするね\n\n似た名前のアカウントからのDMには、返事しないでね"]].forEach(([t, x]) => {
       const d = document.createElement("div"); d.style.cssText = "margin-top:8px;padding:10px;border:1px solid var(--border);border-radius:9px;font-size:12.5px;line-height:1.65;white-space:pre-wrap";
       const h = document.createElement("div"); h.style.cssText = "font-weight:800;color:var(--accent2);margin-bottom:3px"; h.textContent = t; d.appendChild(h); d.appendChild(document.createTextNode(x)); o.appendChild(d);
     });
@@ -11440,6 +11461,7 @@ BUILDERS.clients = (el) => {
         d.appendChild(kikenRow_(c.screen_name));   // v543
         d.appendChild(aruRow_(c.screen_name));   // v550
         d.appendChild(shdRow_(c.screen_name));   // v560
+        d.appendChild(datRow_(c.screen_name));   // v567
         d.appendChild(syusiRow_(c.screen_name));   // v536 昨日の収支報告
         d.appendChild(autoFeatureRow(c.screen_name, "weekly", "1週間の収支報告", "日曜の夜に、直近7日がプラスの時だけ投稿します。大きかった的中と、回収率、プラスの金額を書きます", "linear-gradient(135deg,#00e5ff,#3DFFA8)", true));
         addM(autoFeatureRow(c.screen_name, "yosou", "オート無料予想(人気順)", "毎日、締切が近いレースを人気順ロジックで自動予想して締切15分前に投稿", "linear-gradient(135deg,#00e5ff,#a855f7)"));
@@ -14167,7 +14189,7 @@ BUILDERS.talk = (el) => TALK.build(el);
     /* スマホ：共有メニュー（「ビデオを保存」など）を開く。使えない端末ではダウンロードにする。必ずボタンを押した直後に呼ぶこと */
     async function shareOrSave(blob, name) {
       try {
-        const f = new File([blob], name, { type: "video/mp4" });
+        const f = new File([blob], name, { type: /\.jpg$/.test(name) ? "image/jpeg" : "video/mp4" });
         if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f], title: name }); return "share"; }
       } catch (e) { if (e && e.name === "AbortError") return "cancel"; }
       saveBlob(blob, name); return "download";
@@ -15002,6 +15024,26 @@ BUILDERS.talk = (el) => TALK.build(el);
       const stDayRow = document.createElement("div"); stDayRow.style.cssText = "display:flex;gap:8px;margin-top:10px";
       const stDayT = mkBtn("本日"), stDayY = mkBtn("昨日"); stDayRow.appendChild(stDayT); stDayRow.appendChild(stDayY); stSec.appendChild(stDayRow);
       const stDayNote = document.createElement("div"); stDayNote.style.cssText = "margin-top:6px;font-size:13px;color:var(--muted)"; stSec.appendChild(stDayNote);
+      /* v569：動画の版を選ぶ。今までの版（数字だけ）はそのまま残し、1本ずつ『決め手は、◯◯！』と声で言ってから倍率を出す版を足した（作成サービス v3.43.0） */
+      const stVerRow = document.createElement("div"); stVerRow.style.cssText = "display:flex;gap:8px;margin-top:12px";
+      const stVerA = mkBtn("今までの版"), stVerB = mkBtn("決め手をしゃべる版"); stVerRow.appendChild(stVerA); stVerRow.appendChild(stVerB); stSec.appendChild(stVerRow);
+      const stVerNote = document.createElement("div"); stVerNote.style.cssText = "margin-top:6px;font-size:13px;color:var(--muted)"; stSec.appendChild(stVerNote);
+      const K_STSAY = "xpl_rv_streak_say"; let stSay = ls.get(K_STSAY) === "1";
+      const refreshStVer = () => {
+        [[stVerA, false], [stVerB, true]].forEach(([b, v]) => { b.classList.toggle("primary", stSay === v); b.setAttribute("aria-pressed", stSay === v ? "true" : "false"); });
+        stVerNote.textContent = stSay ? "1本ずつ「決め手は、◯◯！」と声で言ってから、倍率を出します。色はその日の3投稿とそろい、表紙の画像も自動で作ります。" : "日付のあと、倍率を順番に出します。";
+      };
+      stVerA.onclick = () => { if (!stBusy) { stSay = false; ls.del(K_STSAY); refreshStVer(); } };
+      stVerB.onclick = () => { if (!stBusy) { stSay = true; ls.set(K_STSAY, "1"); refreshStVer(); } };
+      refreshStVer();
+      /* v571：最後に出す文字の一覧（自由入力）。並べ替えは作成サービスがする（会場ごと・レースの早い順。作成サービス v3.45.0） */
+      const stTxLab = document.createElement("div"); stTxLab.style.cssText = "margin-top:14px;font-size:14px;font-weight:700"; stTxLab.textContent = "最後に一覧で出す文字（任意・自由入力）"; stSec.appendChild(stTxLab);
+      const stTx = document.createElement("textarea"); stTx.rows = 5; stTx.maxLength = 4000; stTx.placeholder = "1行に1レースずつ入力してください\n若松11R 4-6-2 184.5倍\n児島9R 3-5-1 76.2倍";
+      stTx.style.cssText = "width:100%;box-sizing:border-box;margin-top:6px;border:1px solid var(--border-strong);border-radius:10px;padding:8px 10px;font-size:16px;line-height:1.7;background:transparent;color:inherit;font-family:inherit;resize:vertical"; stSec.appendChild(stTx);
+      const stTxNote = document.createElement("div"); stTxNote.style.cssText = "margin-top:4px;font-size:13px;color:var(--muted)"; stSec.appendChild(stTxNote);
+      const K_STTX = "xpl_rv_streak_text"; stTx.value = ls.get(K_STTX) || "";
+      const stTxShow = () => { const n = stTx.value.split("\n").filter((x) => x.trim()).length; stTxNote.textContent = (n ? n + "行あります。" : "") + "順番はバラバラで大丈夫です。会場ごとに、レースの早い順に並べ替えて出します（48行まで）。" + (n > 48 ? "48行を超えた分は出ません。" : ""); };
+      stTx.oninput = () => { if (stTx.value) ls.set(K_STTX, stTx.value); else ls.del(K_STTX); stTxShow(); }; stTxShow();
       const stUnvLab = document.createElement("label"); stUnvLab.style.cssText = "display:flex;gap:8px;align-items:flex-start;margin-top:12px;font-size:14px";
       const stUnv = document.createElement("input"); stUnv.type = "checkbox"; stUnv.style.marginTop = "5px";
       const stUnvTxt = document.createElement("span"); stUnvTxt.innerHTML = "公式で確認できなかった的中も、画像の数字のまま入れる<br><span style=\"font-size:13px;color:var(--muted)\">公式サイトに接続できないときの予備です。オフ（既定）なら、公式と一致した的中だけを入れます。日付は、画像に日付がある的中だけ出ます。</span>";
@@ -15048,7 +15090,7 @@ BUILDERS.talk = (el) => TALK.build(el);
         });
         return (days.length === 1 && days[0] ? days[0] + "\n\n" : "") + blocks.join("\n\n");
       };
-      const stShowRows = (rows) => {
+      const stShowRows = (rows, info) => {
         stRows.textContent = "";
         if (!rows || !rows.length) return;
         const wrap = document.createElement("div"); wrap.style.cssText = "margin-top:10px;display:grid;gap:6px";
@@ -15061,7 +15103,7 @@ BUILDERS.talk = (el) => TALK.build(el);
           s.textContent = (r.used ? "動画に入れる" + (r.order ? "（" + r.order + "番目）" : "") + "：" : "動画に入れない：") + (ST_LAB[r.status] || r.status) + (r.why ? "（" + r.why + "）" : "");
           d.appendChild(t); d.appendChild(s); wrap.appendChild(d);
         });
-        const cap = stCaption(rows);
+        let cap = stCaption(rows); if (cap && info && info.credit) cap += "\n\n声：" + info.credit;      // v569：声を使った動画は、声の名前を書く決まり
         if (cap) {                                                                  // インスタに貼る文章（いくらがいくらになったか）。そのままコピーできる
           const ct = document.createElement("div"); ct.style.cssText = "font-size:13px;font-weight:700;margin-top:6px"; ct.textContent = "インスタに貼る文章（そのままコピーできます）"; wrap.appendChild(ct);
           const ta = document.createElement("textarea"); ta.readOnly = true; ta.value = cap; ta.rows = Math.min(16, cap.split("\n").length + 1);
@@ -15088,6 +15130,13 @@ BUILDERS.talk = (el) => TALK.build(el);
         const sv = mkBtn("保存する", "cyan"); sv.style.cssText += ";margin-top:10px;width:100%";
         sv.onclick = async () => { const r = await shareOrSave(stLast.blob, stLast.name); if (r === "download") toast("動画を保存しました"); };
         stOut.appendChild(sv);
+        const cv = stLast.info && stLast.info.cover;                                                    // v570：その日の色で自動で作った表紙（動画の最初の1コマと同じ絵）
+        if (cv && /^data:image\/jpeg;base64,/.test(cv)) {
+          const im = document.createElement("img"); im.src = cv; im.alt = "表紙の画像"; im.style.cssText = "display:block;margin-top:14px;width:100%;max-width:220px;border-radius:10px;border:1px solid var(--border-strong)"; stOut.appendChild(im);
+          const cb = mkBtn("表紙の画像を保存する"); cb.style.cssText += ";margin-top:8px;width:100%";
+          cb.onclick = async () => { const r = await shareOrSave(await (await fetch(cv)).blob(), stLast.name.replace(/\.mp4$/, "_表紙.jpg")); if (r === "download") toast("表紙の画像を保存しました"); };
+          stOut.appendChild(cb);
+        }
       };
       const stPhase = (v, n) => {
         if (v.state === "queued") return "順番待ちです" + (v.ahead ? "（あと" + v.ahead + "本）" : "") + "…";
@@ -15124,7 +15173,7 @@ BUILDERS.talk = (el) => TALK.build(el);
             if (v.rows && v.rows.length !== shown) { shown = v.rows.length; stShowRows(v.rows); }
           });
           if (done.state === "lost") { ls.del(K_STJOB); throw new Error("サービスが入れ替わったか、時間がたったため、つくりかけの記録が見つかりません。もう一度お試しください"); }
-          if (done.rows) stShowRows(done.rows);
+          if (done.rows) stShowRows(done.rows, done.info);
           if (done.state === "error") { ls.del(K_STJOB); throw new Error(done.message || "動画をつくれませんでした"); }
           stBarSet(100);
           stMsg.textContent = "できあがった動画を受け取っています…";
@@ -15135,6 +15184,9 @@ BUILDERS.talk = (el) => TALK.build(el);
           stShowOut();
           stMsg.style.color = ""; stMsg.className = "okmsg"; stMsg.textContent = "できました（" + stClock(Date.now() - t0) + "）。下のボタンで保存できます。";
           stSub.style.display = "none";
+          const inf = done.info || {};
+          if (ls.get("xpl_rv_streak_say") === "1" && !inf.say) { stMsg.textContent += "今回は今までの版で作られました。「決め手をしゃべる版」には、作成サービス v3.43.0 以上が必要です。"; }
+          else if (inf.say && inf.voiced < inf.used) { stMsg.textContent += "声を作れなかった的中が" + (inf.used - inf.voiced) + "件あり、そこは文字だけになっています。"; }
           toast("連続的中の動画ができました");
         } catch (e) {
           if (!stMsg.isConnected) return;                                                       // 画面が作り直されていたら、何も触らない（新しい画面が続きから出す）
@@ -15155,7 +15207,7 @@ BUILDERS.talk = (el) => TALK.build(el);
         wake.on();
         let id = null, t0 = Date.now();
         try {
-          const j = await startStreak(c, { images: stFiles.slice(), date: daysAgoJst(stDay), allow_unverified: !!stUnv.checked }, o);
+          const j = await startStreak(c, { images: stFiles.slice(), date: daysAgoJst(stDay), allow_unverified: !!stUnv.checked, ...(stTx.value.trim() ? { text: stTx.value } : {}), ...(stSay ? { say: true, color: await dayColor(daysAgoJst(stDay)) } : {}) }, o);
           id = j.job;
           ls.set(K_STJOB, JSON.stringify({ id, url: c.url, t0, n: stFiles.length }));        // 画面を閉じても、開き直したときに続きから出せるよう、番号を残す
         } catch (e) {
@@ -15178,7 +15230,7 @@ BUILDERS.talk = (el) => TALK.build(el);
       };
       stGo.onclick = stMake;
       stStop.onclick = () => { if (stAc) { stAbortedByUser = true; stAc.abort(); } };
-      if (stLast) { stShowRows(stLast.rows); stShowOut(); }
+      if (stLast) { stShowRows(stLast.rows, stLast.info); stShowOut(); }
       stResume();
 
       /* ---- 的中画像のみ（v3.17.8）：レースもニュースも選ばず、的中明細のスクリーンショット1枚から、透かし入りの的中画像（画像か動画）だけを作る ---- */
