@@ -1864,7 +1864,7 @@ function followPaceHtml_() {
 
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
 const $ = (id) => document.getElementById(id);
-const APP_VERSION = "586";
+const APP_VERSION = "587";
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
 /* エラーメッセージ(error_msg)を人間語の「原因＋対処」に翻訳する。
@@ -3262,7 +3262,7 @@ function senRow_(screen) {
   top.appendChild(lbl); top.appendChild(sw); wrap.appendChild(top);
   /* v557 今日の状態（昼に選んだレースと、結果が出ない時の理由） */
   const stt = document.createElement("div"); stt.style.cssText = "font-size:12.5px;line-height:1.6;margin-top:6px;color:var(--muted)"; wrap.appendChild(stt);
-  kvGet("five:" + sn, true).then((v) => { for (let k = 0; k < 2 && typeof v === "string"; k++) { try { v = JSON.parse(v); } catch (e) { v = null; } } if (!v) { stt.textContent = "次の朝8時の予告から、1日目が始まります（前の形の結果が残っている時は、それが終わってから始まります）"; return; }
+  kvGet("five:" + sn, true).then((v) => { for (let k = 0; k < 2 && typeof v === "string"; k++) { try { v = JSON.parse(v); } catch (e) { v = null; } } if (!v) { stt.textContent = "次の朝8時の予告から、今までの日数と成績の続きで、新しい買い方になります（前の形の結果が残っている時は、それが終わってから始まります）"; return; }
     const D = Array.isArray(v.days) ? v.days : [], t = D.reduce((n, x) => n + x.g, 0), n = D.reduce((k, x) => k + x.n, 0), w = D.reduce((k, x) => k + x.w, 0), c = v.cur, y = (k) => (k > 0 ? "+" : k < 0 ? "-" : "±") + Math.abs(Math.round(k)).toLocaleString("en-US") + "円";
     stt.textContent = (D.length ? D.length + "日目まで終わりました。" + n + "レース中" + w + "つ当たり、合計" + y(t) + "。" : "") + (c && !c.done ? c.d.slice(4, 6) + "/" + c.d.slice(6) + "の予想：" + c.L.map((x) => x.v + x.r + "R " + x.b + "号艇").join("、") + "。結果待ちです" : "") + (v.why ? "。" + v.why : ""); }).catch(() => {});
   return wrap;
