@@ -1864,7 +1864,7 @@ function followPaceHtml_() {
 
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
 const $ = (id) => document.getElementById(id);
-const APP_VERSION = "571";
+const APP_VERSION = "573";
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
 /* エラーメッセージ(error_msg)を人間語の「原因＋対処」に翻訳する。
@@ -3120,6 +3120,75 @@ function shdRow_(screen) {
   };
   top.appendChild(lbl); top.appendChild(sw); wrap.appendChild(top);
   return wrap;
+}
+/* v572 Xの記事（全自動）。入切は kv xa_on:<アカウント>（無ければオン）、記録は kv xa:<アカウント> */
+function xaRow_(screen) {
+  const sn = String(screen || "").replace(/^@/, ""), key = "xa_on:" + sn;
+  const wrap = document.createElement("div"); wrap.style.cssText = "margin-top:8px;padding-top:8px;border-top:1px solid var(--border)";
+  const top = document.createElement("div"); top.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:10px";
+  const lbl = document.createElement("div"); lbl.style.cssText = "font-size:12.5px;line-height:1.5";
+  lbl.innerHTML = 'Xの記事（全自動）<br><span class="muted" style="font-size:12.5px">火・木の朝9時台に、画像つきの記事を自動で公開します。2日後と5日後に、ちがう言い方で引用します</span>';
+  const sw = document.createElement("button"); sw.setAttribute("aria-label", "Xの記事の入切"); let on = true;
+  const paint = () => { sw.textContent = on ? "ON" : "OFF"; sw.style.cssText = toggleCss_(on); sw.setAttribute("aria-pressed", on ? "true" : "false"); };
+  paint(); sw.disabled = true;
+  kvGet(key, true).then((v) => { on = String(v) !== "false"; paint(); sw.disabled = false; }).catch(() => { sw.disabled = false; });
+  sw.onclick = async () => {
+    const next = !on; sw.disabled = true;
+    const { error } = await sb.from("kv_store").upsert({ key, value: next, updated_at: new Date().toISOString() });
+    sw.disabled = false;
+    if (error) { toast("保存できませんでした：" + error.message, "err"); return; }
+    on = next; paint(); toast("Xの記事を" + (on ? "オンにしました" : "オフにしました"), "ok");
+  };
+  top.appendChild(lbl); top.appendChild(sw); wrap.appendChild(top);
+  const stt = document.createElement("div"); stt.style.cssText = "font-size:12.5px;line-height:1.7;margin-top:6px"; wrap.appendChild(stt);
+  kvGet("xa:" + sn, true).then((v) => {
+    let s = v; for (let n = 0; n < 2 && typeof s === "string"; n++) { try { s = JSON.parse(s); } catch (e) { s = null; } } if (!s) return; const md = (d) => Number(String(d).slice(4, 6)) + "/" + Number(String(d).slice(6, 8));
+    if (s.err) { const e = document.createElement("div"); e.style.color = "#ff8a8a"; e.textContent = md(s.err.at) + "に止まりました：" + s.err.m; stt.appendChild(e); }
+  }).catch(() => {});
+  return wrap;
+}
+/* v573 伸びた記事をもう一度引用。入切は kv bz_on:<アカウント>（無ければオン）、記録は kv bz:<アカウント> */
+function bzRow_(screen) {
+  const sn = String(screen || "").replace(/^@/, ""), key = "bz_on:" + sn;
+  const wrap = document.createElement("div"); wrap.style.cssText = "margin-top:8px;padding-top:8px;border-top:1px solid var(--border)";
+  const top = document.createElement("div"); top.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:10px";
+  const lbl = document.createElement("div"); lbl.style.cssText = "font-size:12.5px;line-height:1.5";
+  lbl.innerHTML = '伸びた記事をもう一度引用<br><span class="muted" style="font-size:12.5px">毎月の第1水曜に下の記事をすべて調べ、300回以上でふだんの1.5倍以上見られた物を、月に最大2本引用します</span>';
+  const sw = document.createElement("button"); sw.setAttribute("aria-label", "伸びた記事の再引用の入切"); let on = true;
+  const paint = () => { sw.textContent = on ? "ON" : "OFF"; sw.style.cssText = toggleCss_(on); sw.setAttribute("aria-pressed", on ? "true" : "false"); };
+  paint(); sw.disabled = true;
+  kvGet(key, true).then((v) => { on = String(v) !== "false"; paint(); sw.disabled = false; }).catch(() => { sw.disabled = false; });
+  sw.onclick = async () => {
+    const next = !on; sw.disabled = true;
+    const { error } = await sb.from("kv_store").upsert({ key, value: next, updated_at: new Date().toISOString() });
+    sw.disabled = false;
+    if (error) { toast("保存できませんでした：" + error.message, "err"); return; }
+    on = next; paint(); toast("伸びた記事の再引用を" + (on ? "オンにしました" : "オフにしました"), "ok");
+  };
+  top.appendChild(lbl); top.appendChild(sw); wrap.appendChild(top);
+  return wrap;
+}
+/* v573 記事の棚。自動で作った記事と、自分で書いた記事を1か所にまとめる */
+function artSec_(screen) {
+  const sn = String(screen || "").replace(/^@/, ""), box = document.createElement("details"); box.style.cssText = "margin-top:12px;padding:12px;border:1px solid var(--border-strong);border-radius:12px";
+  const sm = document.createElement("summary"); sm.style.cssText = "font-weight:800;font-size:15px;cursor:pointer;line-height:44px"; sm.textContent = "記事"; box.appendChild(sm);
+  box.appendChild(xaRow_(screen)); box.appendChild(bzRow_(screen));
+  const h = document.createElement("div"); h.style.cssText = "font-weight:800;font-size:13.5px;margin-top:14px"; h.textContent = "記事の一覧（表示が多い順）"; box.appendChild(h);
+  const msg = document.createElement("div"); msg.className = "muted"; msg.style.cssText = "font-size:12.5px;line-height:1.6;margin-top:4px"; box.appendChild(msg);
+  const lst = document.createElement("div"); box.appendChild(lst);
+  const css = "min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--border-strong);background:transparent;color:inherit;font-size:13px";
+  const ck = document.createElement("button"); ck.textContent = "表示回数を今すぐ調べる（約1〜3円）"; ck.style.cssText = css + ";width:100%;margin-top:10px"; box.appendChild(ck);
+  const rw = document.createElement("div"); rw.style.cssText = "display:flex;gap:8px;margin-top:8px"; const inp = document.createElement("input"); inp.type = "url"; inp.placeholder = "載っていない記事のURL"; inp.setAttribute("aria-label", "載っていない記事のURL"); inp.style.cssText = "flex:1;min-width:0;min-height:44px;font-size:16px"; const ad = document.createElement("button"); ad.textContent = "追加"; ad.style.cssText = css; rw.appendChild(inp); rw.appendChild(ad); box.appendChild(rw);
+  const paint = (r) => {
+    lst.innerHTML = ""; const L = (r.list || []).slice().sort((a, b) => (b.v || 0) - (a.v || 0)), dt = (n) => { const d = new Date(n); return (d.getMonth() + 1) + "/" + d.getDate(); };
+    msg.textContent = (r.err ? r.err + " " : "") + (r.chk ? dt(r.chk) + "に調べました。" : L.length ? "表示回数はまだ調べていません。" : "まだ記事がありません。") + (r.why ? r.why + "。" : ""); msg.style.color = r.err ? "#ff8a8a" : "";
+    L.forEach((p) => { const a = document.createElement("a"); a.href = "https://x.com/i/status/" + encodeURIComponent(p.id); a.target = "_blank"; a.rel = "noopener"; a.style.cssText = "display:flex;gap:10px;align-items:baseline;color:inherit;text-decoration:none;padding:10px 0;border-bottom:1px solid var(--border)";
+      const v = document.createElement("b"); v.style.cssText = "flex:0 0 72px;text-align:right;font-size:15px;color:" + ((p.v || 0) >= 300 ? "#3DFFA8" : "inherit"); v.textContent = p.v == null ? "—" : Number(p.v).toLocaleString() + "回"; const t = document.createElement("span"); t.style.cssText = "font-size:13px;line-height:1.5;min-width:0"; t.textContent = p.t; const s = document.createElement("span"); s.className = "muted"; s.style.cssText = "display:block;font-size:12px"; s.textContent = dt(p.at) + "　" + (p.auto ? "自動" : "自分で書いた記事") + (p.qa ? "　再引用 " + dt(p.qa) : ""); t.appendChild(s); a.appendChild(v); a.appendChild(t); lst.appendChild(a); });
+  };
+  const run = async (o, b) => { const t0 = b && b.textContent; if (b) { b.disabled = true; b.textContent = "調べています…"; } try { const r = await edgeFetch_("xaLib", Object.assign({ screen_name: sn }, o)); paint(r); if (o.url && !r.err) { inp.value = ""; toast("記事を追加しました", "ok"); } } catch (e) { msg.textContent = /unknown|実行できない/.test(e.message || "") ? "worker を v257 に差し替えると使えます" : "読み込めませんでした：" + (e.message || "通信エラー"); } if (b) { b.disabled = false; b.textContent = t0; } };
+  ck.onclick = () => run({ read: true }, ck); ad.onclick = () => { if (inp.value.trim()) run({ url: inp.value.trim() }, ad); else toast("記事のURLを貼ってください", "err"); };
+  let first = true; box.addEventListener("toggle", () => { if (box.open && first) { first = false; run({}); } });
+  return box;
 }
 /* v567 数えて分かった話。入切は kv dat_on:<アカウント>（無ければオン） */
 function datRow_(screen) {
@@ -11456,6 +11525,7 @@ BUILDERS.clients = (el) => {
       })(c.screen_name);
       /* 競艇業種のみ: 予想 */
       if (/競艇|ボートレース|ボート/.test(biz)) {
+        d.appendChild(artSec_(c.screen_name));   // v573 記事
         d.appendChild(kikakuRow_(c.screen_name));   // v503 毎日募集・金曜に締切の企画
         d.appendChild(senRow_(c.screen_name));   // v539
         d.appendChild(kikenRow_(c.screen_name));   // v543
