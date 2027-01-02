@@ -1864,7 +1864,7 @@ function followPaceHtml_() {
 
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
 const $ = (id) => document.getElementById(id);
-const APP_VERSION = "587";
+const APP_VERSION = "588";
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
 /* エラーメッセージ(error_msg)を人間語の「原因＋対処」に翻訳する。
@@ -3247,7 +3247,7 @@ function senRow_(screen) {
   const wrap = document.createElement("div"); wrap.style.cssText = "margin-top:8px;padding-top:8px;border-top:1px solid var(--border)";
   const top = document.createElement("div"); top.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:10px";
   const lbl = document.createElement("div"); lbl.style.cssText = "font-size:12.5px;line-height:1.5";
-  lbl.innerHTML = '100日企画投稿' + imgTag_(true) + '<br><span class="muted" style="font-size:12.5px">1日1,000円を100日でどこまで増やせるかの企画です。朝8時に「10:00に発表」の予告と昨日までの成績、10時にその日の5レース（単勝を200円ずつ）をまとめて1本、夜に○×と合計の金額を出します。1日3本です</span>';
+  lbl.innerHTML = '100日企画投稿' + imgTag_(true) + '<br><span class="muted" style="font-size:12.5px">1日1,000円を100日でどこまで増やせるかの企画です。朝8時に「10:00に発表」の予告と昨日までの成績、10時にその日の5レース（全部ちがう会場・単勝を200円ずつ）をまとめて1本、夜に○×と合計の金額を出します。1日3本です</span>';
   const sw = document.createElement("button"); sw.setAttribute("aria-label", "100日企画投稿の入切"); let on = true;
   const paint = () => { sw.textContent = on ? "ON" : "OFF"; sw.style.cssText = toggleCss_(on); sw.setAttribute("aria-pressed", on ? "true" : "false"); };
   paint(); sw.disabled = true;
