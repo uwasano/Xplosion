@@ -1864,7 +1864,7 @@ function followPaceHtml_() {
 
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
 const $ = (id) => document.getElementById(id);
-const APP_VERSION = "575";
+const APP_VERSION = "576";
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
 /* エラーメッセージ(error_msg)を人間語の「原因＋対処」に翻訳する。
@@ -3055,7 +3055,7 @@ function syusiRow_(screen) {
   const wrap = document.createElement("div"); wrap.style.cssText = "margin-top:8px;padding-top:8px;border-top:1px solid var(--border)";
   const top = document.createElement("div"); top.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:10px";
   const lbl = document.createElement("div"); lbl.style.cssText = "font-size:12.5px;line-height:1.5";
-  lbl.innerHTML = '収支報告<br><span class="muted" style="font-size:12.5px">昨日の収支がプラスだった日だけ、午前10時台に画像つきで投稿します。的中したレースと、回収率、プラスの金額を書きます</span>';
+  lbl.innerHTML = '収支報告' + imgTag_(true) + '<br><span class="muted" style="font-size:12.5px">昨日の収支がプラスだった日だけ、午前10時台に画像つきで投稿します。的中したレースと、回収率、プラスの金額を書きます</span>';
   const sw = document.createElement("button"); sw.setAttribute("aria-label", "収支報告の入切"); let on = true;
   const paint = () => { sw.textContent = on ? "ON" : "OFF"; sw.style.cssText = toggleCss_(on); sw.setAttribute("aria-pressed", on ? "true" : "false"); };
   paint(); sw.disabled = true;
@@ -3080,6 +3080,26 @@ function syusiRow_(screen) {
 }
 /* v539 毎日の企画：全国で最も堅いレースを毎日1つ選んだら、100日で何勝できるのか。入切は kv sen_on:<アカウント>（無ければオン） */
 /* v550 あるある投稿。入切は kv aru_on:<アカウント>（無ければオン） */
+/* v576 画像が付くかどうかの札 */
+function imgTag_(on, text) { return '<span style="display:inline-block;margin-left:8px;padding:1px 8px;border-radius:999px;font-size:11.5px;font-weight:700;vertical-align:1px;white-space:nowrap;' + (on ? 'background:rgba(61,255,168,.14);color:#3DFFA8' : 'background:rgba(160,175,210,.14);color:#a9b6d6') + '">' + (text || (on ? "画像あり" : "画像なし")) + '</span>'; }
+/* v576 書き足し。投稿を増やさず、もともとある投稿の最後に1行だけ入れる。入切は kv add_cfg:<アカウント> = { pay:{k,h,s,y}, aru:{…} }（無ければオン） */
+function addRow_(screen) {
+  const sn = String(screen || "").replace(/^@/, ""), key = "add_cfg:" + sn, box = document.createElement("div"); box.style.cssText = "margin-top:12px;padding:12px;border:1px solid var(--border-strong);border-radius:12px";
+  const h = document.createElement("div"); h.style.cssText = "font-weight:800;font-size:15px"; h.textContent = "もともとある投稿に書き足す"; box.appendChild(h);
+  const d = document.createElement("div"); d.className = "muted"; d.style.cssText = "font-size:12.5px;line-height:1.6;margin-top:2px"; d.textContent = "投稿の数は増えません。オンにした投稿の最後に、1行だけ入ります。画像は、もとの投稿に付いている物がそのまま出ます。"; box.appendChild(d);
+  let c = {}; const sws = [], all = (g) => (c[g] = c[g] && typeof c[g] === "object" ? c[g] : {});
+  [["pay", "PayPay配布イベントの案内", "受付中の日と、募集の前の日だけ入ります"], ["aru", "あるある", "1日1回だけ、どれか1つの投稿に入ります"]].forEach(([g, t, n]) => {
+    const w = document.createElement("div"); w.style.cssText = "margin-top:14px;padding-top:12px;border-top:1px solid var(--border)"; const b = document.createElement("div"); b.style.cssText = "font-weight:800;font-size:13.5px"; b.textContent = t; const m = document.createElement("div"); m.className = "muted"; m.style.cssText = "font-size:12.5px"; m.textContent = n; w.appendChild(b); w.appendChild(m);
+    [["k", "100日企画（12時・結果）", imgTag_(true)], ["h", "無料予想の的中報告", imgTag_(true)], ["s", "診断・保存推奨の投稿", imgTag_(false)], ["y", "収支報告・明日の1レース", imgTag_(true, "収支は画像あり") + imgTag_(false, "明日は画像なし")]].forEach(([k, l, tg]) => {
+      const r = document.createElement("div"); r.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:48px"; const x = document.createElement("div"); x.style.cssText = "font-size:13px;line-height:1.5"; x.innerHTML = l + tg;
+      const sw = document.createElement("button"); sw.type = "button"; sw.disabled = true; sw.setAttribute("aria-label", t + "を" + l + "に書き足す"); const paint = () => { const on = !(c[g] && c[g][k] === false); sw.textContent = on ? "ON" : "OFF"; sw.style.cssText = toggleCss_(on) + ";flex-shrink:0"; sw.setAttribute("aria-pressed", on ? "true" : "false"); }; paint();
+      sw.onclick = async () => { const o = all(g), was = o[k] !== false; o[k] = !was; sws.forEach((v) => { v.sw.disabled = true; }); const { error } = await sb.from("kv_store").upsert({ key, value: c, updated_at: new Date().toISOString() }); if (error) { o[k] = was; toast("保存できませんでした：" + error.message, "err"); } else toast(l + "への書き足しを" + (was ? "オフ" : "オン") + "にしました", "ok"); sws.forEach((v) => { v.sw.disabled = false; v.paint(); }); };
+      sws.push({ sw, paint }); r.appendChild(x); r.appendChild(sw); w.appendChild(r);
+    }); box.appendChild(w);
+  });
+  kvGet(key, true).then((v) => { let x = v; for (let n = 0; n < 2 && typeof x === "string"; n++) { try { x = JSON.parse(x); } catch (e) { x = null; } } if (x && typeof x === "object") c = x; }).catch(() => {}).then(() => sws.forEach((v) => { v.sw.disabled = false; v.paint(); }));
+  return box;
+}
 function aruRow_(screen) {
   const sn = String(screen || "").replace(/^@/, ""), key = "aru_on:" + sn;
   const wrap = document.createElement("div"); wrap.style.cssText = "margin-top:8px;padding-top:8px;border-top:1px solid var(--border)";
@@ -3106,7 +3126,7 @@ function shdRow_(screen) {
   const wrap = document.createElement("div"); wrap.style.cssText = "margin-top:8px;padding-top:8px;border-top:1px solid var(--border)";
   const top = document.createElement("div"); top.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:10px";
   const lbl = document.createElement("div"); lbl.style.cssText = "font-size:12.5px;line-height:1.5";
-  lbl.innerHTML = '診断の投稿<br><span class="muted" style="font-size:12.5px">「何個当てはまった？」と聞く、5つの箇条書きの投稿です。2〜3日に1本、夜の22時前後に出します</span>';
+  lbl.innerHTML = '診断の投稿' + imgTag_(false) + '<br><span class="muted" style="font-size:12.5px">「何個当てはまった？」と聞く、5つの箇条書きの投稿です。2〜3日に1本、夜の22時前後に出します</span>';
   const sw = document.createElement("button"); sw.setAttribute("aria-label", "診断の投稿の入切"); let on = true;
   const paint = () => { sw.textContent = on ? "ON" : "OFF"; sw.style.cssText = toggleCss_(on); sw.setAttribute("aria-pressed", on ? "true" : "false"); };
   paint(); sw.disabled = true;
@@ -3127,7 +3147,7 @@ function xaRow_(screen) {
   const wrap = document.createElement("div"); wrap.style.cssText = "margin-top:8px;padding-top:8px;border-top:1px solid var(--border)";
   const top = document.createElement("div"); top.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:10px";
   const lbl = document.createElement("div"); lbl.style.cssText = "font-size:12.5px;line-height:1.5";
-  lbl.innerHTML = 'Xの記事（全自動）<br><span class="muted" style="font-size:12.5px">火・木の朝9時台に、画像つきの記事を自動で公開します。2日後と5日後に、ちがう言い方で引用します</span>';
+  lbl.innerHTML = 'Xの記事（全自動）' + imgTag_(true) + '<br><span class="muted" style="font-size:12.5px">火・木の朝9時台に、画像つきの記事を自動で公開します。2日後と5日後に、ちがう言い方で引用します</span>';
   const sw = document.createElement("button"); sw.setAttribute("aria-label", "Xの記事の入切"); let on = true;
   const paint = () => { sw.textContent = on ? "ON" : "OFF"; sw.style.cssText = toggleCss_(on); sw.setAttribute("aria-pressed", on ? "true" : "false"); };
   paint(); sw.disabled = true;
@@ -3153,7 +3173,7 @@ function bzRow_(screen) {
   const wrap = document.createElement("div"); wrap.style.cssText = "margin-top:8px;padding-top:8px;border-top:1px solid var(--border)";
   const top = document.createElement("div"); top.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:10px";
   const lbl = document.createElement("div"); lbl.style.cssText = "font-size:12.5px;line-height:1.5";
-  lbl.innerHTML = '伸びた記事をもう一度引用<br><span class="muted" style="font-size:12.5px">毎月の第1水曜に下の記事をすべて調べ、300回以上でふだんの1.5倍以上見られた物を、月に最大2本引用します</span>';
+  lbl.innerHTML = '伸びた記事をもう一度引用' + imgTag_(true, "記事の表紙が出ます") + '<br><span class="muted" style="font-size:12.5px">毎月の第1水曜に下の記事をすべて調べ、300回以上でふだんの1.5倍以上見られた物を、月に最大2本引用します</span>';
   const sw = document.createElement("button"); sw.setAttribute("aria-label", "伸びた記事の再引用の入切"); let on = true;
   const paint = () => { sw.textContent = on ? "ON" : "OFF"; sw.style.cssText = toggleCss_(on); sw.setAttribute("aria-pressed", on ? "true" : "false"); };
   paint(); sw.disabled = true;
@@ -3196,7 +3216,7 @@ function datRow_(screen) {
   const wrap = document.createElement("div"); wrap.style.cssText = "margin-top:8px;padding-top:8px;border-top:1px solid var(--border)";
   const top = document.createElement("div"); top.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:10px";
   const lbl = document.createElement("div"); lbl.style.cssText = "font-size:12.5px;line-height:1.5";
-  lbl.innerHTML = '数えて分かった話<br><span class="muted" style="font-size:12.5px">公式の結果を毎晩ためて、「平均配当は当てにならない」「そろそろ来る、は本当か」のような、思い込みをくつがえす数字を自動で計算します。3日に1本、夕方に出します。結果が20日分たまるまでは出ません</span>';
+  lbl.innerHTML = '数えて分かった話' + imgTag_(false) + '<br><span class="muted" style="font-size:12.5px">公式の結果を毎晩ためて、「平均配当は当てにならない」「そろそろ来る、は本当か」のような、思い込みをくつがえす数字を自動で計算します。3日に1本、夕方に出します。結果が20日分たまるまでは出ません</span>';
   const sw = document.createElement("button"); sw.setAttribute("aria-label", "数えて分かった話の入切"); let on = true;
   const paint = () => { sw.textContent = on ? "ON" : "OFF"; sw.style.cssText = toggleCss_(on); sw.setAttribute("aria-pressed", on ? "true" : "false"); };
   paint(); sw.disabled = true;
@@ -3216,7 +3236,7 @@ function senRow_(screen) {
   const wrap = document.createElement("div"); wrap.style.cssText = "margin-top:8px;padding-top:8px;border-top:1px solid var(--border)";
   const top = document.createElement("div"); top.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:10px";
   const lbl = document.createElement("div"); lbl.style.cssText = "font-size:12.5px;line-height:1.5";
-  lbl.innerHTML = '100日企画投稿<br><span class="muted" style="font-size:12.5px">毎日12時に全国から、1着と2着が一番当たりそうな1レースを決め、ここまでの成績と「今日は何時に発表」だけを出します。そのレースの締切の約45分前に、レースと買い目（2連単1点に1,000円）を発表し、レースのあとに結果と収支を出します。予想が当たった日だけを「勝ち」と数えます。1日3本＋ツリー1本です</span>';
+  lbl.innerHTML = '100日企画投稿' + imgTag_(true) + '<br><span class="muted" style="font-size:12.5px">毎日12時に全国から、1着と2着が一番当たりそうな1レースを決め、ここまでの成績と「今日は何時に発表」だけを出します。そのレースの締切の約45分前に、レースと買い目（2連単1点に1,000円）を発表し、レースのあとに結果と収支を出します。予想が当たった日だけを「勝ち」と数えます。1日3本＋ツリー1本です</span>';
   const sw = document.createElement("button"); sw.setAttribute("aria-label", "100日企画投稿の入切"); let on = true;
   const paint = () => { sw.textContent = on ? "ON" : "OFF"; sw.style.cssText = toggleCss_(on); sw.setAttribute("aria-pressed", on ? "true" : "false"); };
   paint(); sw.disabled = true;
@@ -3241,7 +3261,7 @@ function kikenRow_(screen) {
   const wrap = document.createElement("div"); wrap.style.cssText = "margin-top:8px;padding-top:8px;border-top:1px solid var(--border)";
   const top = document.createElement("div"); top.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:10px";
   const lbl = document.createElement("div"); lbl.style.cssText = "font-size:12.5px;line-height:1.5";
-  lbl.innerHTML = '危険なレース投稿<br><span class="muted" style="font-size:12.5px">今日このあとのレースから危険な3つを選び、危険度と理由を画像つきで出します。夜は引用で答え合わせをします。1日2本、夕方と夜です</span>';
+  lbl.innerHTML = '危険なレース投稿' + imgTag_(true) + '<br><span class="muted" style="font-size:12.5px">今日このあとのレースから危険な3つを選び、危険度と理由を画像つきで出します。夜は引用で答え合わせをします。1日2本、夕方と夜です</span>';
   const sw = document.createElement("button"); sw.setAttribute("aria-label", "危険なレース投稿の入切"); let on = true;
   const paint = () => { sw.textContent = on ? "ON" : "OFF"; sw.style.cssText = toggleCss_(on); sw.setAttribute("aria-pressed", on ? "true" : "false"); };
   paint(); sw.disabled = true;
@@ -3261,7 +3281,7 @@ function kikakuRow_(screen) {
   const wrap = document.createElement("div"); wrap.className = "kk-row"; wrap.style.cssText = "margin-top:8px;padding-top:8px;border-top:1px solid var(--border)";
   const top = document.createElement("div"); top.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:10px";
   const lbl = document.createElement("div"); lbl.style.cssText = "font-size:12.5px;line-height:1.5";
-  lbl.innerHTML = 'PayPay配布イベント（1号艇が7日で何勝するか当てる）<br><span class="muted" style="font-size:12.5px">100日企画の1週間の勝ち数を当てた人から、5名にPayPay 500円分。参加はフォロー＋リポスト＋数字の返信です。オンにした次のお昼に募集（しめきりは、その日の発表の時刻）します。答えの勝ち数は、7日目の夜にこの画面に出ます。当選者を選んでDMを送るのは、ご自身でお願いします</span>';
+  lbl.innerHTML = 'PayPay配布イベント（1号艇が7日で何勝するか当てる）' + imgTag_(true) + '<br><span class="muted" style="font-size:12.5px">100日企画の1週間の勝ち数を当てた人から、5名にPayPay 500円分。参加はフォロー＋リポスト＋数字の返信です。オンにした次のお昼に募集（しめきりは、その日の発表の時刻）します。答えの勝ち数は、7日目の夜にこの画面に出ます。当選者を選んでDMを送るのは、ご自身でお願いします</span>';
   const sw = document.createElement("button"); sw.type = "button"; sw.disabled = true; sw.setAttribute("aria-label", "PayPay配布イベントの入切");
   const stat = document.createElement("div"); stat.className = "desc"; stat.style.cssText = "margin-top:8px;font-size:12.5px"; stat.textContent = "読み込んでいます…";
   let s = null;
@@ -11527,16 +11547,16 @@ BUILDERS.clients = (el) => {
       if (/競艇|ボートレース|ボート/.test(biz)) {
         d.appendChild(artSec_(c.screen_name));   // v573 記事
         d.appendChild(kikakuRow_(c.screen_name));   // v503 毎日募集・金曜に締切の企画
+        d.appendChild(addRow_(c.screen_name));   // v576 書き足し
         d.appendChild(senRow_(c.screen_name));   // v539
         d.appendChild(kikenRow_(c.screen_name));   // v543
-        d.appendChild(aruRow_(c.screen_name));   // v550
         d.appendChild(shdRow_(c.screen_name));   // v560
         d.appendChild(datRow_(c.screen_name));   // v567
         d.appendChild(syusiRow_(c.screen_name));   // v536 昨日の収支報告
-        d.appendChild(autoFeatureRow(c.screen_name, "weekly", "1週間の収支報告", "日曜の夜に、直近7日がプラスの時だけ投稿します。大きかった的中と、回収率、プラスの金額を書きます", "linear-gradient(135deg,#00e5ff,#3DFFA8)", true));
+        d.appendChild(autoFeatureRow(c.screen_name, "weekly", "1週間の収支報告" + imgTag_(false), "日曜の夜に、直近7日がプラスの時だけ投稿します。大きかった的中と、回収率、プラスの金額を書きます", "linear-gradient(135deg,#00e5ff,#3DFFA8)", true));
         addM(autoFeatureRow(c.screen_name, "yosou", "オート無料予想(人気順)", "毎日、締切が近いレースを人気順ロジックで自動予想して締切15分前に投稿", "linear-gradient(135deg,#00e5ff,#a855f7)"));
         addM(autoFeatureRow(c.screen_name, "yosou_score", "オート無料予想(直前スコア)", "締切直前の展示・ST・気象でスコアリングして本命6点を厳選し締切15分前に投稿。人気順と両方ONにすれば成績比較できる", "linear-gradient(135deg,#00e5ff,#22c55e)"));
-        d.appendChild(autoFeatureRow(c.screen_name, "yokoku", "オート明日の1レース", "明日の出走表から、話にできる1レースを選んで夜8時すぎに投稿します", "linear-gradient(135deg,#00e5ff,#22c55e)", true));
+        d.appendChild(autoFeatureRow(c.screen_name, "yokoku", "オート明日の1レース" + imgTag_(false), "明日の出走表から、話にできる1レースを選んで夜8時すぎに投稿します", "linear-gradient(135deg,#00e5ff,#22c55e)", true));
         d.appendChild(autoFeatureRow(c.screen_name, "bigrace", "オート ビッグレース告知", "SG・PG1(グランドチャンピオン等)の大会期間中だけ、その日の見どころ告知を自動投稿(選手名は出さない・boatrace.jp公式から自動検出)。大会が無い日は投稿なし", "linear-gradient(135deg,#00e5ff,#ff2d95)"));
       }
       if (isBoat) modeSlot.appendChild(autoModeCard_(c.screen_name, modeRows, () => { reloadAuto_(c.screen_name); }));
