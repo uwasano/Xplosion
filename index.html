@@ -1864,7 +1864,7 @@ function followPaceHtml_() {
 
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
 const $ = (id) => document.getElementById(id);
-const APP_VERSION = "573";
+const APP_VERSION = "575";
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
 /* エラーメッセージ(error_msg)を人間語の「原因＋対処」に翻訳する。
@@ -3261,31 +3261,31 @@ function kikakuRow_(screen) {
   const wrap = document.createElement("div"); wrap.className = "kk-row"; wrap.style.cssText = "margin-top:8px;padding-top:8px;border-top:1px solid var(--border)";
   const top = document.createElement("div"); top.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:10px";
   const lbl = document.createElement("div"); lbl.style.cssText = "font-size:12.5px;line-height:1.5";
-  lbl.innerHTML = 'オート企画（今週何勝するか当てる）<br><span class="muted" style="font-size:12.5px">100日企画の1週間の勝ち数を当てた人から、5名にPayPay 500円分。参加はフォロー＋リポスト＋数字の返信です。月曜のお昼に募集（しめきりは、その日の発表の時刻）し、日曜の夜に答えを出します。選ぶのと送るのは、ご自身でお願いします</span>';
-  const sw = document.createElement("button"); sw.type = "button"; sw.disabled = true; sw.setAttribute("aria-label", "オート企画の入切");
+  lbl.innerHTML = 'PayPay配布イベント（1号艇が7日で何勝するか当てる）<br><span class="muted" style="font-size:12.5px">100日企画の1週間の勝ち数を当てた人から、5名にPayPay 500円分。参加はフォロー＋リポスト＋数字の返信です。オンにした次のお昼に募集（しめきりは、その日の発表の時刻）します。答えの勝ち数は、7日目の夜にこの画面に出ます。当選者を選んでDMを送るのは、ご自身でお願いします</span>';
+  const sw = document.createElement("button"); sw.type = "button"; sw.disabled = true; sw.setAttribute("aria-label", "PayPay配布イベントの入切");
   const stat = document.createElement("div"); stat.className = "desc"; stat.style.cssText = "margin-top:8px;font-size:12.5px"; stat.textContent = "読み込んでいます…";
   let s = null;
   const paint = () => {
     sw.textContent = s && s.on ? "ON" : "OFF"; sw.style.cssText = toggleCss_(!!(s && s.on)) + ";flex-shrink:0"; if (!s) return;
     const c = s.cur, live = c && c.status === "open" && (c.v === 2 || !c.closed);
-    if (live && c.v === 2) { const d = new Date(c.endAt), en = Date.now() < d.getTime(); stat.textContent = (en ? "受付中です。締切は" + (d.getMonth() + 1) + "/" + d.getDate() + " " + d.getHours() + ":" + String(d.getMinutes()).padStart(2, "0") : "受付は終わりました。日曜の夜に答えを出します") + (s.on ? "" : "。この回で終わります"); }
+    if (live && c.v === 2) { const d = new Date(c.endAt), en = Date.now() < d.getTime(); stat.textContent = (en ? "受付中です。締切は" + (d.getMonth() + 1) + "/" + d.getDate() + " " + d.getHours() + ":" + String(d.getMinutes()).padStart(2, "0") : "受付は終わりました。7日目の夜に、ここに答えの勝ち数が出ます") + (s.on ? "" : "。この回で終わります"); }
     else if (live) stat.textContent = "前の形（2,000円を1名）の回が受付中です。締切まで出して終わります";
-    else stat.textContent = (c && c.v === 2 && c.status === "closed" ? "前回の答えは" + c.W + "勝でした。当てた方から5名を選んでください。" : "") + (s.on ? "動いています。次の月曜のお昼に募集します（100日企画投稿がオンの時だけ）" : "止まっています");
+    else stat.textContent = (c && c.v === 2 && c.status === "closed" ? "前回の答えは" + c.W + "勝（" + c.n + "レース中）です。当てた方から5名を選んで、DMを送ってください。" : "") + (s.on ? (s.why ? "まだ始まっていません：" + s.why : "動いています。次のお昼（12時ごろ）に募集します") : "止まっています。右のボタンでオンにすると始まります");
   };
   paint(); top.appendChild(lbl); top.appendChild(sw); wrap.appendChild(top); wrap.appendChild(stat);
   /* v554 注意事項。100日企画投稿がオフの時は、赤い字で知らせる */
   const note = document.createElement("div"); note.className = "kk-note"; note.style.cssText = "margin-top:8px;padding:10px 12px;border:1px solid var(--border);border-radius:9px;font-size:12.5px;line-height:1.7";
   const nh = document.createElement("div"); nh.style.cssText = "font-weight:800;margin-bottom:2px"; nh.textContent = "はじめる前にご確認ください"; note.appendChild(nh);
   const ul = document.createElement("ul"); ul.style.cssText = "margin:0;padding-left:1.3em"; note.appendChild(ul);
-  ["「100日企画投稿」もオンにしてください。オフの間は、募集が出ません。", "オンの間は毎週続きます。1回につき5名に500円、合計2,500円の送金が必要です。", "途中でオフにしても、受付中の回は答えの発表まで出ます。1回だけ試す時は、月曜の募集が出たあとにオフにしてください。", "募集の画像は、オンにした時に保存します。画像が新しくなった時は、一度オフにしてからオンにしてください。", "日曜の夜に答えが出たら、当てた方から5名を選び、DMと送金をお願いします。"].forEach((t) => { const li = document.createElement("li"); li.textContent = t; ul.appendChild(li); });
+  ["「100日企画投稿」もオンにしてください。オフの間は、募集が出ません。", "オンの間は毎週続きます。1回につき5名に500円、合計2,500円の送金が必要です。", "途中でオフにしても、受付中の回の勝ち数は最後まで数えます。1回だけ試す時は、募集が出たあとにオフにしてください。", "募集の画像は、オンにした時に自動で保存します。", "7日目の夜に、この画面に答えの勝ち数が出ます。当てた方から5名を選び、DMと送金をお願いします。募集の文には「当選した人にDMを送ります」と入っています。"].forEach((t) => { const li = document.createElement("li"); li.textContent = t; ul.appendChild(li); });
   const warn = document.createElement("div"); warn.setAttribute("role", "status"); warn.style.cssText = "display:none;margin-top:6px;font-weight:800;color:#ff8a8a"; warn.textContent = "いま「100日企画投稿」がオフのため、募集は出ません。"; note.appendChild(warn); wrap.appendChild(note);
   const chk = () => kvGet("sen_on:" + sn, true).then((v) => { warn.style.display = String(v) === "false" ? "block" : "none"; }).catch(() => {}); chk();
-  edgeFetch_("kikakuGet", { screen_name: sn }).then((r) => { s = r; sw.disabled = false; paint(); }).catch((e) => { stat.textContent = /unknown|実行できない/.test(e.message || "") ? "worker を v110 に差し替えると使えます" : "読み込めませんでした：" + (e.message || "通信エラー"); });
+  edgeFetch_("kikakuGet", { screen_name: sn }).then(async (r) => { s = r; sw.disabled = false; paint(); if (s.on && typeof s.imgs === "number" && s.imgs < 7) { for (let i = 0; i < 7; i++) await edgeFetch_("kikakuSet", { screen_name: sn, no: i, img: kikakuImage_(i) }).catch(() => {}); } }).catch((e) => { stat.textContent = /unknown|実行できない/.test(e.message || "") ? "worker を v110 に差し替えると使えます" : "読み込めませんでした：" + (e.message || "通信エラー"); });
   sw.onclick = async () => {
     const on = !s.on;
-    if (on && !confirm("@" + sn + " から毎週月曜に、企画の募集を投稿します。オンの間は、毎週5名に500円（合計2,500円）の送金が必要です。はじめますか？")) return;
+    if (on && !confirm("@" + sn + " から、次のお昼にPayPay配布イベントの募集を投稿します。そのあとも7日ごとに続きます。オンの間は、毎週5名に500円（合計2,500円）の送金が必要です。はじめますか？")) return;
     sw.disabled = true;
-    try { if (on) for (let i = 0; i < 7; i++) { stat.textContent = "画像を保存しています（" + (i + 1) + "／7）"; const g = await edgeFetch_("kikakuSet", { screen_name: sn, no: i, img: kikakuImage_(i) }); if (!g || g.ok !== true || g.ver) throw new Error("worker を v208 に差し替えてください"); } s = await edgeFetch_("kikakuSet", { screen_name: sn, on }); toast(on ? "企画をはじめました" : (s.cur && s.cur.status === "open" ? "次の回から止めます。受付中の回は締切まで出ます" : "企画を止めました")); }
+    try { if (on) for (let i = 0; i < 7; i++) { stat.textContent = "画像を保存しています（" + (i + 1) + "／7）"; const g = await edgeFetch_("kikakuSet", { screen_name: sn, no: i, img: kikakuImage_(i) }); if (!g || g.ok !== true || g.ver) throw new Error("worker を v208 に差し替えてください"); } s = await edgeFetch_("kikakuSet", { screen_name: sn, on }); toast(on ? "PayPay配布イベントをはじめました" : (s.cur && s.cur.status === "open" ? "次の回から止めます。受付中の回は最後まで数えます" : "PayPay配布イベントを止めました")); }
     catch (e) { toast("切り替えられませんでした：" + (e.message || "通信エラー"), "err"); }
     sw.disabled = false; paint(); chk();
   };
@@ -3296,7 +3296,7 @@ function kikakuRow_(screen) {
     if (o.firstChild) { o.innerHTML = ""; b.textContent = "投稿内容のサンプルを見る"; return; }
     b.textContent = "サンプルを閉じる";
     const gd = document.createElement("div"); gd.style.cssText = "display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:8px"; for (let i = 0; i < 7; i++) { const im = document.createElement("img"); im.src = kikakuImage_(i); im.alt = "募集の画像 " + (i + 1); im.style.cssText = "display:block;width:100%;border-radius:8px"; gd.appendChild(im); } o.appendChild(gd);
-    [["月曜のお昼（募集・画像は7種類を順番に）", "全国で一番堅いレースを毎日1つ選んで、100日で何勝できるか数えてるよ\n\n今週の7日間、1号艇は何勝すると思う？\n\nフォロー＆リポストして、0〜7の数字を返信してね\n当てた人の中から5名にPayPay 500円分🎁\n\nしめきりは今日の16:10\n※1人1アカウントまで"], ["毎晩（100日企画の結果に1行足します）", "今週は3勝"], ["日曜の夜（答え）", "今週の答えは【5勝】でした\n\n7レースで5勝2敗。5って返信してくれた人、おめでとう👏\n\nこの中から5名を選んで、このアカウントからDMするね\n\n似た名前のアカウントからのDMには、返事しないでね"]].forEach(([t, x]) => {
+    [["お昼（募集・画像は7種類を順番に）", "全国で一番当たりそうなレースを毎日1つ選んでるよ\n\n今日から7日間で、1号艇は何勝すると思う？\n\nフォロー＆リポストして、0〜7の数字を返信してね\n当てた人の中から5名にPayPay 500円分🎁\n\nしめきりは今日の16:10\n※1人1アカウントまで\n当選した人には、7日後にこのアカウントからDMを送ります"], ["毎晩（100日企画の結果に1行足します）", "今週は3勝"]].forEach(([t, x]) => {
       const d = document.createElement("div"); d.style.cssText = "margin-top:8px;padding:10px;border:1px solid var(--border);border-radius:9px;font-size:12.5px;line-height:1.65;white-space:pre-wrap";
       const h = document.createElement("div"); h.style.cssText = "font-weight:800;color:var(--accent2);margin-bottom:3px"; h.textContent = t; d.appendChild(h); d.appendChild(document.createTextNode(x)); o.appendChild(d);
     });
